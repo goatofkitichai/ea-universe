@@ -1329,7 +1329,7 @@
           { k: 'Tier-1 News Filter', v: 'ON (±30m BKK CSV)' },
         ],
         runs: {
-          '5y':    { label: '5Y Every-Tick', window: '2021.11.15 – 2026.11.13 (17.97M Ticks)', finalBal: '$1,411.31', netProfit: '+$911 (+182%)', cagr: '23.06% / yr', pf: '1.29', maxDD: '27.48%', calmar: '0.84', sharpe: '—', winRate: '41.9%', trades: '296 trades', winYrs: '100% Tick Q', img: '/backtests/hv_uj_5y.png' },
+          '5y':    { label: '5Y Every-Tick', window: '2021.11.15 – 2026.11.13 (17.97M Ticks)', finalBal: '$2,502.68', netProfit: '+$2,003 (+401%)', cagr: '38.01% / yr', pf: '1.40', maxDD: '27.25%', calmar: '1.39', sharpe: '—', winRate: '42.9%', trades: '354 trades', winYrs: '100% Tick Q', img: '/backtests/hv_uj_5y.png' },
           '2xsp':  { label: '5Y 2× Spread Stress', window: '2021.11.15 – 2026.11.13 (2× Spread)', finalBal: '$1,100.82', netProfit: '+$601 (+120%)', cagr: '17.10% / yr', pf: '1.25', maxDD: '27.26%', calmar: '0.63', sharpe: '—', winRate: '39.9%', trades: '278 trades', winYrs: 'Stress Pass', img: '/backtests/hv_uj_2xsp.png' },
           'oos2y': { label: '2Y Out-of-Sample', window: '2024.11.15 – 2026.11.13 (OOS)', finalBal: '$497.27', netProfit: '-$2.73 (-0.5%)', cagr: '-0.27% / yr', pf: '0.99', maxDD: '25.34%', calmar: '0.00', sharpe: '—', winRate: '38.5%', trades: '109 trades', winYrs: 'Flat OOS', img: '/backtests/hv_uj_oos2y.png' },
         },
@@ -2051,8 +2051,8 @@
 
                   <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono">
                     ${[
-                      { k: 'Net Profit ($500)', v: r.netProfit, sub: `CAGR ${r.cagr}`, cls: 'text-emerald-400' },
-                      { k: 'Pair PF / WR', v: `${r.pf} · ${r.winRate}`, sub: r.trades, cls: isDark ? 'text-sky-300' : 'text-sky-800' },
+                      { k: 'Final Balance ($500 Start)', v: r.finalBal, sub: `Net ${r.netProfit} · CAGR ${r.cagr}`, cls: 'text-emerald-400' },
+                      { k: 'PF / Win Rate', v: `${r.pf} · ${r.winRate}`, sub: r.trades, cls: isDark ? 'text-sky-300' : 'text-sky-800' },
                       { k: 'Max Equity DD', v: `-${r.maxDD}`, sub: `Winning: ${r.winYrs}`, cls: 'text-amber-300' },
                       { k: 'Calmar / Sharpe', v: `${r.calmar} / ${r.sharpe}`, sub: 'MT5 Every-Tick', cls: isDark ? 'text-white' : 'text-slate-900' },
                     ].map(m => `
