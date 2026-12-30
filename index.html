@@ -1880,7 +1880,7 @@
     }
 
     // ==================== DEDICATED EA DETAIL & BACKTEST PAGE ====================
-    function renderEADetailPage(d, eaId) {
+    function renderEADetailLive(d, eaId) {
       const ea = d.eas.find(x => x.id === eaId) || d.eas[0];
       const bt = BACKTEST_META[ea.id] || { period: '2024–2026', ret: 'Ready to attach', pf: '—', maxDD: '—', calmar: '—', winRate: '—', engine: ea.strategy_type };
       const isDark = mode === 'midnight';
@@ -1888,8 +1888,6 @@
       const eaOrders = (d.open_orders || []).filter(o => o.ea_id === ea.id);
 
       return `
-      <div class="${isDark ? 'mode-midnight' : 'mode-sky'} min-h-[calc(100vh-44px)] px-5 py-5">
-        <div class="max-w-[1440px] mx-auto space-y-5">
           <!-- Back Header + Interactive 5-Star Member Rating + EA Switcher Pills -->
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-3 flex-wrap">
@@ -2118,8 +2116,15 @@
                 </div>
               `}
             </div>
-          </div>
+          </div>`;
+    }
 
+    function renderEADetailStatic(d, eaId) {
+      const ea = d.eas.find(x => x.id === eaId) || d.eas[0];
+      const isDark = mode === 'midnight';
+      const panelCls = isDark ? 'mid-panel' : 'sky-panel';
+
+      return `
           <!-- YouTube Walkthrough Video & MQL5 Market Showcase -->
           ${(() => {
             const lk = eaLinksMap[ea.id] || {};
@@ -2241,7 +2246,16 @@
 
           <footer class="text-center text-xs font-medium tracking-wide py-2 px-3 rounded-xl border bg-white/5 border-sky-400/20 text-sky-100/90">
             <strong class="text-amber-300 font-bold">EA Universe</strong> · Live portfolio monitor for educational &amp; research purposes only — not financial advice · Contact: <a href="mailto:ncdpkt@gmail.com?subject=EA%20Universe%20Inquiry" class="text-sky-300 hover:text-amber-300 underline font-mono">ncdpkt@gmail.com</a>
-          </footer>
+          </footer>`;
+    }
+
+    function renderEADetailPage(d, eaId) {
+      const isDark = mode === 'midnight';
+      return `
+      <div class="${isDark ? 'mode-midnight' : 'mode-sky'} min-h-[calc(100vh-44px)] px-5 py-5">
+        <div class="max-w-[1440px] mx-auto space-y-5">
+          <div id="ea-detail-live" class="space-y-5">${renderEADetailLive(d, eaId)}</div>
+          <div id="ea-detail-static" class="space-y-5">${renderEADetailStatic(d, eaId)}</div>
         </div>
       </div>`;
     }
@@ -2543,15 +2557,35 @@
 
     function switchAccount(val) { currentAccount = Number(val); fetchLive(); fetchEquity(); }
 
+    let _lastDetailEAId = null;
+    let _lastDetailYtUrl = null;
+    let _lastDetailAdmin = false;
+
     function render(force = false) {
       const ae = document.activeElement;
       if (!force && ae && (ae.id === 'in-mem-name' || ae.id === 'in-mem-email' || ae.id === 'in-mem-pass' || ae.id === 'member-msg-input' || ae.id === 'admin-reply-input' || ae.id === 'admin-pin-input' || ae.id === 'adm-yt-url' || ae.id === 'adm-mql5-url' || ae.id === 'adm-price-lbl' || ae.id === 'adm-pitch-txt')) {
         return; // don't wipe user input while typing
       }
       const d = liveState || FALLBACK;
-      document.getElementById('studio-root').innerHTML = activeEAId
-        ? renderEADetailPage(d, activeEAId)
-        : renderSolarOverview(d);
+      const root = document.getElementById('studio-root');
+      if (activeEAId) {
+        const curYtUrl = (eaLinksMap[activeEAId]?.youtube_url || '');
+        const curAdmin = Boolean(adminAuth && adminAuth.logged_in);
+        const liveSlot = document.getElementById('ea-detail-live');
+        if (!force && liveSlot && activeEAId === _lastDetailEAId && curYtUrl === _lastDetailYtUrl && curAdmin === _lastDetailAdmin) {
+          // Preserve #ea-detail-static (YouTube iframe) so 3s live polling never reloads the video!
+          liveSlot.innerHTML = renderEADetailLive(d, activeEAId);
+          return;
+        }
+        _lastDetailEAId = activeEAId;
+        _lastDetailYtUrl = curYtUrl;
+        _lastDetailAdmin = curAdmin;
+        root.innerHTML = renderEADetailPage(d, activeEAId);
+      } else {
+        _lastDetailEAId = null;
+        _lastDetailYtUrl = null;
+        root.innerHTML = renderSolarOverview(d);
+      }
     }
 
     async function fetchEquity() {
