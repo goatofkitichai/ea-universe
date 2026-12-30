@@ -116,24 +116,21 @@
   </style>
 </head>
 <body class="overflow-x-hidden">
-  <!-- Compact Top Header (44px) — Full-Bleed -->
-  <header class="h-[44px] w-full sticky top-0 z-50 px-5 bg-[#040D1A]/95 backdrop-blur-xl border-b border-sky-400/20 text-white flex items-center">
-    <div class="w-full flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2.5 min-w-0">
-        <button onclick="openOverview()" class="inline-flex items-center gap-1.5 rounded-md bg-amber-400/15 border border-amber-300/40 px-2.5 py-0.5 text-[11px] font-mono font-bold tracking-widest text-amber-300 hover:bg-amber-400/25 transition">
+  <!-- Compact Responsive Top Header — Full-Bleed (Auto Mobile + Desktop) -->
+  <header class="min-h-[44px] w-full sticky top-0 z-50 px-3 sm:px-5 py-1.5 sm:py-0 bg-[#040D1A]/95 backdrop-blur-xl border-b border-sky-400/20 text-white flex items-center">
+    <div class="w-full flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <button onclick="openOverview()" class="inline-flex items-center gap-1 rounded-md bg-amber-400/15 border border-amber-300/40 px-2 sm:px-2.5 py-0.5 text-[10.5px] sm:text-[11px] font-mono font-bold tracking-widest text-amber-300 hover:bg-amber-400/25 transition shrink-0">
           ☀ EA UNIVERSE
         </button>
-        <div id="hdr-portfolio-rating" class="inline-flex items-center gap-1.5 rounded-md bg-white/5 border border-amber-300/25 px-2 py-0.5 text-[11px] font-mono"></div>
+        <div id="hdr-portfolio-rating" class="inline-flex items-center gap-1 rounded-md bg-white/5 border border-amber-300/25 px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-mono shrink-0"></div>
         <span id="live-source-pill" class="hidden xl:inline text-[11px] text-sky-300 font-mono truncate">Connecting...</span>
       </div>
 
-      <div class="flex items-center gap-2">
-        <span id="public-acct-badge" class="rounded-md bg-emerald-500/15 border border-emerald-400/35 px-2.5 py-0.5 text-[11px] font-mono font-bold text-emerald-300">
-          ● XM REAL LIVE
-        </span>
-        <select id="acct-select" onchange="switchAccount(this.value)" class="hidden rounded-md bg-white/10 border border-white/20 text-white text-[11px] font-semibold px-2 py-0.5 focus:outline-none">
-          <option value="2631655" class="text-slate-900">2631655 · XM Real 10</option>
-          <option value="79275442" class="text-slate-900">79275442 · XM Demo 2</option>
+      <div class="flex items-center gap-2 shrink-0">
+        <select id="acct-select" onchange="switchAccount(this.value)" aria-label="Select Account" class="rounded-md bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 text-[10.5px] sm:text-[11px] font-mono font-bold px-2 py-0.5 focus:outline-none focus:border-amber-400 cursor-pointer">
+          <option value="2631655" class="text-slate-900 bg-white">● XM Real · Live</option>
+          <option value="79275442" class="text-slate-900 bg-white">◎ XM Demo · Lab</option>
         </select>
       </div>
     </div>
@@ -142,8 +139,8 @@
   <div id="studio-root"></div>
 
   <!-- Member Private Messaging & Admin Inbox Modal -->
-  <div id="msg-modal" onclick="if(event.target===this)closeMsgModal()" class="hidden fixed inset-0 z-[100] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-2xl rounded-2xl bg-[#07162A] border border-sky-400/35 shadow-2xl text-white p-5 space-y-3">
+  <div id="msg-modal" onclick="if(event.target===this)closeMsgModal()" class="hidden fixed inset-0 z-[100] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[#07162A] border border-sky-400/35 shadow-2xl text-white p-4 sm:p-5 space-y-3">
       <div class="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
         <div>
           <span class="inline-flex items-center gap-1.5 rounded-full bg-sky-500/20 border border-sky-400/40 px-2.5 py-0.5 text-[10px] font-mono font-bold text-sky-300">
@@ -498,15 +495,7 @@
     }
 
     function syncAdminHeaderControls() {
-      const sel = document.getElementById('acct-select');
-      const badge = document.getElementById('public-acct-badge');
-      if (adminAuth && adminAuth.token) {
-        if (sel) sel.classList.remove('hidden');
-        if (badge) badge.classList.add('hidden');
-      } else {
-        if (sel) sel.classList.add('hidden');
-        if (badge) badge.classList.remove('hidden');
-      }
+      // Account switcher is always visible (without account numbers) for all visitors
     }
 
     function openResetModal(role = 'member') {
@@ -1353,27 +1342,27 @@
       { timeBkk: '2027-01-01 00:00', tsBkk: new Date('2027-01-01T00:00:00+07:00').getTime(), ccy: 'ALL', impact: 'MILESTONE', title: '2027 Performance Tracking Auto-Starts', guard: 'Anchor' },
     ];
 
-    // 2-Ring Balanced Non-Overlapping Elliptical Orbits for ALL 14 Pairs around bigger Sun (center 380, 220)
-    // Inner Ring: 7 pairs (CW) | Outer Ring: 7 pairs (CCW, half-sector offset so zero collisions!)
+    // 2-Ring Balanced 360° Elliptical Orbits for ALL 14 Pairs around NCDP Sun (center 380, 220)
+    // Inner Ring: 7 pairs evenly spaced every 51.4° (CW) | Outer Ring: 7 pairs offset by 25.7° (CCW)
     const ORBIT_BODIES = Array.from({ length: 14 }, (_, i) => {
       const isOuter = i >= 7;
       const idxInRing = i % 7;
-      const ang0 = (idxInRing * (Math.PI * 2)) / 7 + (isOuter ? Math.PI / 7 : 0);
-      const rxBase = isOuter ? 284 : 196;
-      const ryBase = isOuter ? 168 : 128;
+      const sectorBase = (idxInRing * (Math.PI * 2)) / 7 + (isOuter ? Math.PI / 7 : 0);
+      const rxBase = isOuter ? 286 : 194;
+      const ryBase = isOuter ? 168 : 124;
       return {
         isOuter,
+        sectorBase,
         dir: isOuter ? -1 : 1,
         rxBase,
         ryBase,
-        x: 380 + Math.cos(ang0) * rxBase,
-        y: 220 + Math.sin(ang0) * ryBase,
-        vx: (Math.random() - 0.5) * 0.6,
-        vy: (Math.random() - 0.5) * 0.6,
-        speed: isOuter ? (0.42 + Math.random() * 0.24) : (0.50 + Math.random() * 0.28),
-        wobbleFreq: 0.012 + Math.random() * 0.01,
-        phase: Math.random() * Math.PI * 2,
-        t: Math.random() * 200,
+        x: 380 + Math.cos(sectorBase) * rxBase,
+        y: 220 + Math.sin(sectorBase) * ryBase,
+        vx: 0,
+        vy: 0,
+        wobbleFreq: 0.014 + (i % 4) * 0.003,
+        phase: idxInRing * 0.9,
+        t: idxInRing * 20,
       };
     });
     const ACTIVE_SPARKS = [];
@@ -1508,26 +1497,26 @@
       const maxAbs = Math.max(1, ...eaPerf.map(x => Math.abs(x.total)));
 
       return `
-      <div class="${isDark ? 'mode-midnight' : 'mode-sky'} w-full lg:h-[calc(100vh-44px)] lg:overflow-hidden flex flex-col px-5 py-3.5 gap-3.5">
+      <div class="${isDark ? 'mode-midnight' : 'mode-sky'} w-full lg:h-[calc(100vh-44px)] lg:overflow-hidden flex flex-col px-3 sm:px-5 py-3 sm:py-3.5 gap-3 sm:gap-3.5">
 
         <!-- TOP HALF (~58%): 4-LEFT FLANK + RADIANT NCDP SUN (FULL PROPORTION) + 4-RIGHT FLANK -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch lg:flex-[1.28] min-h-0">
-          <!-- Left 4 Flank Cards (Pure Portfolio Money: Equity, Balance, Floating, 2027 Realized) -->
-          <div class="lg:col-span-3 grid grid-cols-2 lg:grid-cols-1 gap-2.5">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch lg:flex-[1.28] min-h-0">
+          <!-- Left 4 Flank Cards (2x2 on Mobile, 4x1 on Desktop) -->
+          <div class="lg:col-span-3 grid grid-cols-2 lg:grid-cols-1 gap-2 sm:gap-2.5">
             ${flankCard('left', 'Live Equity', fmtUSD(acc.equity), `${flPct >= 0 ? '▲' : '▼'} ${Math.abs(flPct).toFixed(1)}%`, flPct >= 0 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400', `HWM ${fmtUSD(sum.hwm_equity)}`, '#38BDF8', '0,16 18,14 36,14 54,9 72,7 86,3', isDark)}
             ${flankCard('left', 'Account Balance', fmtUSD(acc.balance), `1:${acc.leverage}`, 'bg-sky-500/20 text-sky-400', `${acc.currency} · ${acc.server}`, '#0EA5E9', '0,14 22,14 44,12 66,12 86,8', isDark)}
             ${flankCard('left', 'Floating P/L', fmtMoney(acc.profit), `${sum.open_count} OPEN`, acc.profit >= 0 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400', `Today <span class="${sum.today_realized_pl > 0 ? 'text-emerald-400 font-bold' : (sum.today_realized_pl < 0 ? 'text-rose-400 font-bold' : '')}">${fmtMoney(sum.today_realized_pl)}</span>`, acc.profit >= 0 ? '#10B981' : '#F43F5E', '0,15 20,17 42,10 64,12 86,4', isDark, acc.profit > 0 ? 'text-emerald-400' : (acc.profit < 0 ? 'text-rose-400' : 'text-white'))}
             ${flankCard('left', '2027 Realized P/L', fmtMoney(sum.realized_2027_pl), 'JAN 1+', 'bg-amber-500/20 text-amber-400', '2027 Journey Armed', sum.realized_2027_pl > 0 ? '#10B981' : (sum.realized_2027_pl < 0 ? '#F43F5E' : '#FBBF24'), '0,17 22,15 44,13 66,9 86,5', isDark, sum.realized_2027_pl > 0 ? 'text-emerald-400' : (sum.realized_2027_pl < 0 ? 'text-rose-400' : 'text-white'))}
           </div>
 
-          <!-- Centerpiece: BIGGER NCDP RADIANT SUN + ALL 14 ORBITING PAIRS WITH LIVE EA SCANS -->
+          <!-- Centerpiece: BIGGER NCDP RADIANT SUN + ALL 14 BALANCED ORBITING PAIRS -->
           <div class="lg:col-span-6 flex flex-col items-center justify-between min-h-0">
-            <div class="inline-flex items-center gap-2 rounded-full px-3.5 py-0.5 text-[10px] font-mono uppercase tracking-[0.18em] ${isDark ? 'bg-sky-400/10 border border-sky-400/30 text-sky-300' : 'bg-white/85 border border-sky-300 text-sky-800'}">
-              <span class="live-dot"></span>
-              NCDP SOLAR ENGINE · ${acc.server} · ${d.eas.length} AGENTS · ${pairs.length} PAIRS
+            <div class="inline-flex items-center gap-2 rounded-full px-3 py-0.5 text-[9.5px] sm:text-[10px] font-mono uppercase tracking-[0.14em] sm:tracking-[0.18em] bg-sky-400/10 border border-sky-400/30 text-sky-300 max-w-full truncate">
+              <span class="live-dot shrink-0"></span>
+              <span class="truncate">NCDP SOLAR ENGINE · ${acc.server} · ${d.eas.length} AGENTS · ${pairs.length} PAIRS</span>
             </div>
 
-            <div class="relative flex-1 w-full flex items-center justify-center min-h-[340px] min-w-0">
+            <div class="relative w-full h-[270px] sm:h-[360px] lg:h-auto lg:flex-1 flex items-center justify-center lg:min-h-[340px] min-w-0">
               <svg id="ncdp-sun-svg" viewBox="0 0 760 440" class="w-full h-full max-h-[510px] overflow-visible" preserveAspectRatio="xMidYMid meet">
                 <defs>
                   <radialGradient id="solarCorona" cx="50%" cy="50%" r="50%">
@@ -1578,7 +1567,7 @@
                     const spFill = overSpread ? '#FDA4AF' : '#FDE047';
                     return `
                     <path id="orbit-arc-${idx}" d="M380,220 Q380,220 380,220" fill="none" stroke="${overSpread ? '#FB7185' : '#38BDF8'}" stroke-width="1.2" opacity="0.52" class="flare-arc"/>
-                    <g id="orbit-node-${idx}" onclick="nudgePairNode(${idx})" style="cursor:pointer">
+                    <g id="orbit-node-${idx}" onclick="nudgePairNode(${idx})" ontouchstart="nudgePairNode(${idx})" style="cursor:pointer">
                       <rect x="-42" y="-20" width="84" height="36" rx="8" fill="${boxFill}" stroke="${boxStroke}" stroke-width="${overSpread || hasOpen ? '1.6' : '1'}"/>
                       <circle id="orbit-glow-${idx}" cx="0" cy="-20" r="5" fill="${overSpread ? '#F43F5E' : '#38BDF8'}" opacity="0.32"/>
                       <circle id="orbit-dot-${idx}"  cx="0" cy="-20" r="3" fill="${overSpread ? '#FB7185' : '#7DD3FC'}"/>
@@ -1592,22 +1581,25 @@
             </div>
           </div>
 
-          <!-- Right Flank: Active EA Fleet + Live Market Open + Resized Scan Feed + Clean 2-Field Subscribe -->
+          <!-- Right Flank: Active EA Fleet + Live Market Open/Closed Freeze + Scan Feed + Member Portal -->
           <div class="lg:col-span-3 flex flex-col gap-2 min-h-0">
             ${(() => {
               const sess = getMarketSessionBkk();
+              const isFrozen = !sess.isOpen || d._frozen;
+              const badgeTxt = !sess.isOpen ? 'MARKET CLOSED · FROZEN' : (d._frozen ? 'LAST SNAPSHOT' : sess.badge);
+              const badgeColor = !sess.isOpen ? 'bg-rose-500/20 text-rose-300 border border-rose-400/35' : (d._frozen ? 'bg-amber-500/20 text-amber-300 border border-amber-400/35' : 'bg-emerald-500/20 text-emerald-400');
               return `
               <div class="${isDark ? 'mid-card-r' : 'sky-card-r'} rounded-xl px-3 py-2 shrink-0">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-[9.5px] font-mono uppercase tracking-[0.12em] ${isDark ? 'text-sky-300/80' : 'text-slate-500'}">Active EA Fleet · Market</span>
-                  <span class="rounded px-1.5 py-0.5 text-[9.5px] font-mono font-bold ${sess.isOpen ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}">${sess.badge}</span>
+                  <span class="text-[9.5px] font-mono uppercase tracking-[0.12em] text-sky-300/80">Active EA Fleet · Market</span>
+                  <span class="rounded px-1.5 py-0.5 text-[9px] font-mono font-bold ${badgeColor}">${badgeTxt}</span>
                 </div>
                 <div class="flex items-end justify-between gap-2 mt-1">
                   <div>
-                    <div class="font-display text-xl font-extrabold font-mono tabular leading-tight ${isDark ? 'text-white' : 'text-slate-900'}">${sum.live_ea_count} / ${sum.total_ea_count} <span class="text-xs font-semibold ${sess.isOpen ? 'text-emerald-400' : 'text-rose-400'} ml-1">${sess.label}</span></div>
-                    <div class="text-[10px] font-mono mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}">BKK ${d.server_time_bkk.slice(11)} · ${sess.detail}</div>
+                    <div class="font-display text-xl font-extrabold font-mono tabular leading-tight text-white">${sum.live_ea_count} / ${sum.total_ea_count} <span class="text-xs font-semibold ${sess.isOpen ? 'text-emerald-400' : 'text-rose-400'} ml-1">${sess.label}</span></div>
+                    <div class="text-[10px] font-mono mt-0.5 text-slate-400">${isFrozen ? 'Frozen @ ' : 'BKK '}${(d.server_time_bkk || '').slice(5)} · ${sess.detail}</div>
                   </div>
-                  ${miniSpark('#38BDF8', '0,13 22,9 44,11 66,7 86,4')}
+                  ${miniSpark(sess.isOpen ? '#38BDF8' : '#FB7185', '0,13 22,9 44,11 66,7 86,4')}
                 </div>
               </div>`;
             })()}
@@ -2380,29 +2372,21 @@
         const lockedSlot = lockIdx % Math.max(1, n);
         const nowMs = performance.now();
 
-        // 1. Orbital swirl + gentle radial spring + playful pointer nudge
+        // 1. Balanced 360° dual-ring orbital spring + playful pointer nudge (prevents side clumping!)
+        globalOrbitAngle += 0.0022;
         for (let i = 0; i < n; i++) {
           const b = ORBIT_BODIES[i];
           b.t += 1;
-          const dxC = b.x - 380;
-          const dyC = b.y - 220;
-          const ang = Math.atan2(dyC, dxC);
+          // Evenly distributed 360° target slot around the NCDP Sun (inner CW, outer CCW)
+          const targetAng = b.sectorBase + (globalOrbitAngle * b.dir);
+          const targetRx = b.rxBase + Math.sin(b.t * b.wobbleFreq + b.phase) * 10;
+          const targetRy = b.ryBase + Math.cos(b.t * b.wobbleFreq + b.phase) * 8;
+          const tx = 380 + Math.cos(targetAng) * targetRx;
+          const ty = 220 + Math.sin(targetAng) * targetRy;
 
-          // Target elliptical radius with slight breathing so inner & outer rings interact naturally
-          const targetRx = b.rxBase + Math.sin(b.t * b.wobbleFreq + b.phase) * 16;
-          const targetRy = b.ryBase + Math.cos(b.t * b.wobbleFreq + b.phase) * 12;
-          const tx = 380 + Math.cos(ang) * targetRx;
-          const ty = 220 + Math.sin(ang) * targetRy;
-
-          // Spring toward orbital band
-          b.vx += (tx - b.x) * 0.0045;
-          b.vy += (ty - b.y) * 0.0045;
-
-          // Tangential orbital swirl
-          const tangX = -Math.sin(ang) * b.dir;
-          const tangY = Math.cos(ang) * b.dir;
-          b.vx += tangX * (b.speed * 0.085);
-          b.vy += tangY * (b.speed * 0.055);
+          // Balanced spring pulls each pair smoothly toward its evenly spaced 360° orbital slot
+          b.vx += (tx - b.x) * 0.042;
+          b.vy += (ty - b.y) * 0.042;
 
           // Playable mouse cursor repulsion
           if (SOLAR_POINTER.active) {
@@ -2410,15 +2394,15 @@
             const pdy = b.y - SOLAR_POINTER.y;
             const pdist = Math.hypot(pdx, pdy);
             if (pdist < 85 && pdist > 1) {
-              const push = ((85 - pdist) / 85) * 0.95;
+              const push = ((85 - pdist) / 85) * 1.4;
               b.vx += (pdx / pdist) * push;
               b.vy += (pdy / pdist) * push;
             }
           }
 
-          // Damping & integrate
-          b.vx *= 0.94;
-          b.vy *= 0.94;
+          // Smooth damping & integrate
+          b.vx *= 0.84;
+          b.vy *= 0.84;
           b.x += b.vx;
           b.y += b.vy;
 
@@ -2579,18 +2563,62 @@
       render();
     }
 
+    function getFrozenKey(acct) { return `ea_universe_frozen_state_v1_${acct}`; }
+    function loadFrozenState(acct) {
+      try { return JSON.parse(localStorage.getItem(getFrozenKey(acct)) || 'null'); }
+      catch { return null; }
+    }
+    function saveFrozenState(acct, st) {
+      try { localStorage.setItem(getFrozenKey(acct), JSON.stringify(st)); }
+      catch {}
+    }
+
     async function fetchLive() {
       const pill = document.getElementById('live-source-pill');
+      const sess = getMarketSessionBkk();
+      const acctLabel = currentAccount === 2631655 ? 'XM Real' : 'XM Demo';
+      const frozen = loadFrozenState(currentAccount);
+
+      // When Forex market is CLOSED: freeze the last live snapshot on screen
+      if (!sess.isOpen && frozen) {
+        liveState = { ...frozen, _frozen: true };
+        pill.textContent = `Market Closed · ${acctLabel} Frozen`;
+        pill.className = 'hidden xl:inline text-[11px] text-rose-300 font-mono truncate';
+        render();
+        return;
+      }
+
       try {
         const res = await fetch(`${API_BASE}/api/state?account=${currentAccount}`);
         if (!res.ok) throw new Error('HTTP ' + res.status);
-        liveState = await res.json();
-        pill.textContent = adminAuth ? `Live XM Feed · Acct ${currentAccount}` : 'Live Real XM Feed';
-        pill.className = 'hidden sm:inline text-[11px] text-emerald-300 font-mono';
+        const incoming = await res.json();
+        const hasValidData = incoming && incoming.account && Number(incoming.account.equity || 0) > 0;
+
+        if (!sess.isOpen) {
+          // First load while market is closed: save & freeze the last server snapshot
+          const snap = hasValidData ? incoming : (frozen || FALLBACK);
+          if (hasValidData) saveFrozenState(currentAccount, incoming);
+          liveState = { ...snap, _frozen: true };
+          pill.textContent = `Market Closed · ${acctLabel} Frozen`;
+          pill.className = 'hidden xl:inline text-[11px] text-rose-300 font-mono truncate';
+        } else if (hasValidData) {
+          saveFrozenState(currentAccount, incoming);
+          liveState = { ...incoming, _frozen: false };
+          pill.textContent = `Live ${acctLabel} Feed`;
+          pill.className = 'hidden xl:inline text-[11px] text-emerald-300 font-mono truncate';
+        } else if (frozen) {
+          liveState = { ...frozen, _frozen: true };
+          pill.textContent = `${acctLabel} · Last Snapshot`;
+          pill.className = 'hidden xl:inline text-[11px] text-amber-300 font-mono truncate';
+        } else {
+          liveState = FALLBACK;
+          pill.textContent = 'Preview snapshot';
+          pill.className = 'hidden xl:inline text-[11px] text-amber-300 font-mono truncate';
+        }
       } catch {
-        liveState = FALLBACK;
-        pill.textContent = 'Preview snapshot';
-        pill.className = 'hidden sm:inline text-[11px] text-amber-300 font-mono';
+        liveState = frozen ? { ...frozen, _frozen: true } : FALLBACK;
+        pill.textContent = frozen ? `${acctLabel} · Last Snapshot` : 'Preview snapshot';
+        pill.className = 'hidden xl:inline text-[11px] text-amber-300 font-mono truncate';
       }
       render();
     }
@@ -2620,8 +2648,9 @@
       return html;
     }
 
-    // Update live scan feed lines every 2.5s without rebuilding the whole DOM
+    // Update live scan feed lines every 2.5s when market is open (freeze when market closed)
     setInterval(() => {
+      if (!getMarketSessionBkk().isOpen) return;
       lockIdx++;
       const el = document.getElementById('ncdp-scan-feed');
       const d = liveState || FALLBACK;
