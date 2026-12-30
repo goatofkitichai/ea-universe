@@ -476,6 +476,7 @@ def init_db() -> None:
         """
         CREATE TABLE IF NOT EXISTS ea_links (
             ea_id TEXT PRIMARY KEY,
+            market_name TEXT DEFAULT '',
             youtube_url TEXT DEFAULT '',
             mql5_url TEXT DEFAULT '',
             price_label TEXT DEFAULT '',
@@ -484,6 +485,9 @@ def init_db() -> None:
         )
         """
     )
+    el_cols = [r[1] for r in cur.execute("PRAGMA table_info(ea_links)").fetchall()]
+    if "market_name" not in el_cols:
+        cur.execute("ALTER TABLE ea_links ADD COLUMN market_name TEXT DEFAULT ''")
     cur.execute(
         """
         CREATE TABLE IF NOT EXISTS admin_auth (
@@ -1686,7 +1690,7 @@ def api_get_ea_links() -> Dict[str, Any]:
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     rows = conn.execute(
-        "SELECT ea_id, youtube_url, mql5_url, price_label, pitch FROM ea_links"
+        "SELECT ea_id, market_name, youtube_url, mql5_url, price_label, pitch FROM ea_links"
     ).fetchall()
     conn.close()
     return {r["ea_id"]: dict(r) for r in rows}
@@ -1697,6 +1701,7 @@ def api_admin_save_ea_links(payload: Dict[str, Any], authorization: str = Header
     if not _verify_admin_token(authorization):
         return {"ok": False, "error": "Admin session expired or unauthorized. Please sign in."}
     ea_id = str(payload.get("ea_id", "")).strip()[:64]
+    market_name = str(payload.get("market_name", "")).strip()[:80]
     youtube_url = str(payload.get("youtube_url", "")).strip()[:400]
     mql5_url = str(payload.get("mql5_url", "")).strip()[:400]
     price_label = str(payload.get("price_label", "")).strip()[:80]
@@ -1707,16 +1712,17 @@ def api_admin_save_ea_links(payload: Dict[str, Any], authorization: str = Header
     conn = sqlite3.connect(DB_PATH)
     conn.execute(
         """
-        INSERT INTO ea_links (ea_id, youtube_url, mql5_url, price_label, pitch, updated_ts)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO ea_links (ea_id, market_name, youtube_url, mql5_url, price_label, pitch, updated_ts)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(ea_id) DO UPDATE SET
+            market_name = excluded.market_name,
             youtube_url = excluded.youtube_url,
             mql5_url = excluded.mql5_url,
             price_label = excluded.price_label,
             pitch = excluded.pitch,
             updated_ts = excluded.updated_ts
         """,
-        (ea_id, youtube_url, mql5_url, price_label, pitch, now),
+        (ea_id, market_name, youtube_url, mql5_url, price_label, pitch, now),
     )
     conn.commit()
     conn.close()

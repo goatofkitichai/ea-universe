@@ -881,7 +881,14 @@
       } catch {}
     }
 
-    let eaLinksMap = {}; // { [ea_id]: { youtube_url, mql5_url, price_label, pitch } }
+    let eaLinksMap = {}; // { [ea_id]: { market_name, youtube_url, mql5_url, price_label, pitch } }
+    const DEFAULT_MARKET_NAMES = {
+      chronos_apex_ft: 'Ncdp Hydra',
+    };
+    function getMarketName(eaId) {
+      const saved = (eaLinksMap[eaId] && eaLinksMap[eaId].market_name) ? eaLinksMap[eaId].market_name.trim() : '';
+      return saved || DEFAULT_MARKET_NAMES[eaId] || '';
+    }
 
     function extractYouTubeId(url) {
       if (!url) return '';
@@ -907,6 +914,7 @@
     async function saveAdminEALinks(e, eaId) {
       e.preventDefault();
       if (!adminAuth || !adminAuth.token) return;
+      const market_name = (document.getElementById('adm-mkt-name')?.value || '').trim();
       const youtube_url = (document.getElementById('adm-yt-url')?.value || '').trim();
       const mql5_url = (document.getElementById('adm-mql5-url')?.value || '').trim();
       const price_label = (document.getElementById('adm-price-lbl')?.value || '').trim();
@@ -916,7 +924,7 @@
         const res = await fetch(`${API_BASE}/api/admin/ea-links`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...adminAuthHeaders() },
-          body: JSON.stringify({ ea_id: eaId, youtube_url, mql5_url, price_label, pitch }),
+          body: JSON.stringify({ ea_id: eaId, market_name, youtube_url, mql5_url, price_label, pitch }),
         });
         const data = await res.json();
         if (data.ok) {
@@ -1737,17 +1745,18 @@
                   const pct = Math.min(100, (Math.abs(it.total) / maxAbs) * 100);
                   const pos = it.total > 0, neg = it.total < 0;
                   const rt = getEARating(it.id);
+                  const mkt = getMarketName(it.id);
                   return `
                   <button onclick="openEA('${it.id}')" class="w-full grid grid-cols-12 items-center gap-1 text-[11px] rounded-lg px-1.5 py-0.5 ${isDark ? 'hover:bg-sky-400/15' : 'hover:bg-sky-100/70'} transition text-left">
-                    <div class="col-span-5 flex items-center gap-1.5 min-w-0">
+                    <div class="col-span-6 flex items-center gap-1.5 min-w-0">
                       <span class="h-1.5 w-1.5 rounded-full shrink-0 ${it.live ? 'bg-amber-400' : 'bg-slate-500'}"></span>
-                      <span class="font-semibold truncate ${isDark ? 'text-slate-100' : 'text-slate-800'}">${it.slot}. ${it.name}</span>
-                      <span class="shrink-0 font-mono text-[9.5px] ${rt.count > 0 ? 'text-amber-400 font-bold' : (isDark ? 'text-slate-600' : 'text-slate-400')}">${rt.count > 0 ? '★' + rt.avg.toFixed(1) : '★—'}</span>
+                      <span class="font-semibold truncate text-slate-100">${it.slot}. ${it.name}${mkt ? ` <span class="text-sky-300 font-mono text-[10px]">(${mkt})</span>` : ''}</span>
+                      <span class="shrink-0 font-mono text-[9.5px] ${rt.count > 0 ? 'text-amber-400 font-bold' : 'text-slate-600'}">${rt.count > 0 ? '★' + rt.avg.toFixed(1) : '★—'}</span>
                     </div>
-                    <div class="col-span-2 flex justify-end items-center pr-1 border-r ${isDark ? 'border-slate-700' : 'border-slate-300'} h-3.5">
+                    <div class="col-span-2 flex justify-end items-center pr-1 border-r border-slate-700 h-3.5">
                       ${neg ? `<div class="h-2 rounded-l-full bg-gradient-to-l from-rose-500 to-rose-400" style="width:${Math.max(10, pct)}%"></div>` : ''}
                     </div>
-                    <div class="col-span-3 flex justify-start items-center pl-1 h-3.5">
+                    <div class="col-span-2 flex justify-start items-center pl-1 h-3.5">
                       ${pos ? `<div class="h-2 rounded-r-full bg-gradient-to-r from-sky-400 to-emerald-400" style="width:${Math.max(10, pct)}%"></div>` : ''}
                     </div>
                     <div class="col-span-2 text-right font-mono text-[10.5px] font-bold tabular ${pos ? 'text-emerald-400' : neg ? 'text-rose-400' : 'text-slate-400'}">
@@ -1895,8 +1904,8 @@
                 ← Back to EA Universe
               </button>
               <div>
-                <h1 class="font-display text-xl font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}">
-                  #${ea.slot} ${ea.name} ${ea.recommended ? '<span class="text-amber-400">★</span>' : ''}
+                <h1 class="font-display text-xl font-extrabold text-white">
+                  #${ea.slot} ${ea.name}${getMarketName(ea.id) ? ` <span class="text-sky-300 font-mono text-base font-bold">(${getMarketName(ea.id)})</span>` : ''} ${ea.recommended ? '<span class="text-amber-400">★</span>' : ''}
                 </h1>
                 <p class="text-xs font-mono ${isDark ? 'text-sky-300/80' : 'text-slate-500'}">${ea.preset} · ${ea.pair} ${ea.timeframe} · Magic #${ea.primary_magic}</p>
               </div>
@@ -2228,9 +2237,10 @@
                 ${adminAuth ? `
                   <form onsubmit="saveAdminEALinks(event, '${ea.id}')" class="pt-3 border-t border-amber-400/25 space-y-2">
                     <div class="flex items-center justify-between">
-                      <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-300">👑 Admin: Edit YouTube &amp; MQL5 Links</span>
+                      <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-300">👑 Admin: Edit MQL5 Name &amp; Links</span>
                       <span id="adm-links-status" class="text-[10px] font-mono text-slate-400">Saved to SQLite</span>
                     </div>
+                    <input id="adm-mkt-name" type="text" value="${getMarketName(ea.id).replace(/"/g, '&quot;')}" placeholder="MQL5 Market Name (e.g. Ncdp Hydra)" class="w-full rounded-lg bg-white/5 border border-amber-400/35 px-2.5 py-1.5 text-[11px] font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
                     <input id="adm-yt-url" type="url" value="${ytUrl.replace(/"/g, '&quot;')}" placeholder="YouTube URL (https://youtu.be/... or youtube.com/watch?v=...)" class="w-full rounded-lg bg-white/5 border border-sky-400/30 px-2.5 py-1.5 text-[11px] font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
                     <input id="adm-mql5-url" type="url" value="${mql5Url.replace(/"/g, '&quot;')}" placeholder="MQL5 Market URL (https://www.mql5.com/en/market/product/...)" class="w-full rounded-lg bg-white/5 border border-sky-400/30 px-2.5 py-1.5 text-[11px] font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
                     <div class="grid grid-cols-2 gap-1.5">
@@ -2563,7 +2573,7 @@
 
     function render(force = false) {
       const ae = document.activeElement;
-      if (!force && ae && (ae.id === 'in-mem-name' || ae.id === 'in-mem-email' || ae.id === 'in-mem-pass' || ae.id === 'member-msg-input' || ae.id === 'admin-reply-input' || ae.id === 'admin-pin-input' || ae.id === 'adm-yt-url' || ae.id === 'adm-mql5-url' || ae.id === 'adm-price-lbl' || ae.id === 'adm-pitch-txt')) {
+      if (!force && ae && (ae.id === 'in-mem-name' || ae.id === 'in-mem-email' || ae.id === 'in-mem-pass' || ae.id === 'member-msg-input' || ae.id === 'admin-reply-input' || ae.id === 'admin-pin-input' || ae.id === 'adm-mkt-name' || ae.id === 'adm-yt-url' || ae.id === 'adm-mql5-url' || ae.id === 'adm-price-lbl' || ae.id === 'adm-pitch-txt')) {
         return; // don't wipe user input while typing
       }
       const d = liveState || FALLBACK;
