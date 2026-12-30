@@ -1,0 +1,2647 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EA Universe — Live Multi-EA Portfolio &amp; Verified 5Y MT5 Research</title>
+  <meta name="description" content="Monitor EA Universe live real-XM multi-EA portfolio performance, G8 currency strength, 14-pair spread radar, 5-year 99% Every-Tick MT5 backtests, and YouTube walkthroughs." />
+  <meta property="og:title" content="EA Universe — Live Multi-EA Portfolio &amp; 5Y MT5 Backtests" />
+  <meta property="og:description" content="Live 24/5 Real XM Global multi-EA telemetry, NCDP AI Solar Core 14-pair radar, verified 5-year MT5 backtests &amp; official MQL5 Market EAs." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'Consolas', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; margin: 0; }
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    @keyframes spinCW  { from { transform: rotate(0deg); }   to { transform: rotate(360deg); } }
+    @keyframes spinCCW { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+    @keyframes solarPulse {
+      0%, 100% { transform: scale(0.97); opacity: 0.93; filter: drop-shadow(0 0 18px rgba(251, 191, 36, 0.72)); }
+      50%      { transform: scale(1.03); opacity: 1;    filter: drop-shadow(0 0 36px rgba(245, 158, 11, 0.95)); }
+    }
+    @keyframes coronaPulse {
+      0%, 100% { transform: scale(0.96); opacity: 0.55; }
+      50%      { transform: scale(1.07); opacity: 0.9; }
+    }
+    @keyframes flareDash { from { stroke-dashoffset: 140; } to { stroke-dashoffset: 0; } }
+    @keyframes pingSoft {
+      0%   { transform: scale(0.8); opacity: 0.9; }
+      100% { transform: scale(2.3); opacity: 0; }
+    }
+
+    .sun-cw     { transform-origin: 380px 220px; animation: spinCW 28s linear infinite; }
+    .sun-ccw    { transform-origin: 380px 220px; animation: spinCCW 18s linear infinite; }
+    .sun-fast   { transform-origin: 380px 220px; animation: spinCW 11s linear infinite; }
+    .sun-core   { transform-origin: 380px 220px; animation: solarPulse 3.6s ease-in-out infinite; }
+    .sun-corona { transform-origin: 380px 220px; animation: coronaPulse 4.4s ease-in-out infinite; }
+    .flare-arc  { stroke-dasharray: 6 5; animation: flareDash 4.5s linear infinite; }
+
+    .live-dot { position: relative; display: inline-flex; width: 7px; height: 7px; }
+    .live-dot::before {
+      content: ''; position: absolute; inset: 0; border-radius: 9999px;
+      background: #38BDF8; animation: pingSoft 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+    }
+    .live-dot::after {
+      content: ''; position: relative; width: 7px; height: 7px; border-radius: 9999px; background: #10B981;
+    }
+
+    /* Mode 1: Midnight Solar — Full-bleed edge-to-edge */
+    body.body-midnight {
+      background: #040E1C;
+    }
+    body.body-sky {
+      background: #E0F2FE;
+    }
+    .mode-midnight {
+      background:
+        radial-gradient(circle at 50% 28%, rgba(245, 158, 11, 0.16) 0%, rgba(14, 165, 233, 0.14) 28%, transparent 58%),
+        linear-gradient(180deg, #040E1C 0%, #07162A 55%, #051120 100%);
+      color: #F1F5F9;
+    }
+    .mid-card-l {
+      background: rgba(9, 24, 46, 0.80); backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.22); border-left: 3px solid rgba(56, 189, 248, 0.9);
+      box-shadow: 0 6px 20px -8px rgba(0,0,0,0.5);
+    }
+    .mid-card-r {
+      background: rgba(9, 24, 46, 0.80); backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.22); border-right: 3px solid rgba(251, 191, 36, 0.9);
+      box-shadow: 0 6px 20px -8px rgba(0,0,0,0.5);
+    }
+    .mid-panel {
+      background: rgba(8, 22, 42, 0.84); backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      box-shadow: 0 10px 26px -10px rgba(0,0,0,0.5);
+    }
+
+    /* Mode 2: Sky Solar */
+    .mode-sky {
+      background:
+        radial-gradient(circle at 50% 22%, rgba(253, 224, 71, 0.30) 0%, rgba(56, 189, 248, 0.18) 28%, transparent 56%),
+        linear-gradient(165deg, #F0F9FF 0%, #E0F2FE 50%, #D4ECFD 100%);
+      color: #0B2239;
+    }
+    .sky-card-l {
+      background: rgba(255, 255, 255, 0.88); backdrop-filter: blur(12px);
+      border: 1px solid rgba(147, 197, 253, 0.75); border-left: 3px solid #0EA5E9;
+      box-shadow: 0 8px 20px -10px rgba(2, 132, 199, 0.18);
+    }
+    .sky-card-r {
+      background: rgba(255, 255, 255, 0.88); backdrop-filter: blur(12px);
+      border: 1px solid rgba(147, 197, 253, 0.75); border-right: 3px solid #F59E0B;
+      box-shadow: 0 8px 20px -10px rgba(2, 132, 199, 0.18);
+    }
+    .sky-panel {
+      background: rgba(255, 255, 255, 0.90); backdrop-filter: blur(14px);
+      border: 1px solid rgba(186, 230, 253, 0.9);
+      box-shadow: 0 10px 24px -10px rgba(2, 132, 199, 0.15);
+    }
+  </style>
+</head>
+<body class="overflow-x-hidden">
+  <!-- Compact Top Header (44px) — Full-Bleed -->
+  <header class="h-[44px] w-full sticky top-0 z-50 px-5 bg-[#040D1A]/95 backdrop-blur-xl border-b border-sky-400/20 text-white flex items-center">
+    <div class="w-full flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <button onclick="openOverview()" class="inline-flex items-center gap-1.5 rounded-md bg-amber-400/15 border border-amber-300/40 px-2.5 py-0.5 text-[11px] font-mono font-bold tracking-widest text-amber-300 hover:bg-amber-400/25 transition">
+          ☀ EA UNIVERSE
+        </button>
+        <div id="hdr-portfolio-rating" class="inline-flex items-center gap-1.5 rounded-md bg-white/5 border border-amber-300/25 px-2 py-0.5 text-[11px] font-mono"></div>
+        <span id="live-source-pill" class="hidden xl:inline text-[11px] text-sky-300 font-mono truncate">Connecting...</span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <span id="public-acct-badge" class="rounded-md bg-emerald-500/15 border border-emerald-400/35 px-2.5 py-0.5 text-[11px] font-mono font-bold text-emerald-300">
+          ● XM REAL LIVE
+        </span>
+        <select id="acct-select" onchange="switchAccount(this.value)" class="hidden rounded-md bg-white/10 border border-white/20 text-white text-[11px] font-semibold px-2 py-0.5 focus:outline-none">
+          <option value="2631655" class="text-slate-900">2631655 · XM Real 10</option>
+          <option value="79275442" class="text-slate-900">79275442 · XM Demo 2</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <div id="studio-root"></div>
+
+  <!-- Member Private Messaging & Admin Inbox Modal -->
+  <div id="msg-modal" onclick="if(event.target===this)closeMsgModal()" class="hidden fixed inset-0 z-[100] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-2xl rounded-2xl bg-[#07162A] border border-sky-400/35 shadow-2xl text-white p-5 space-y-3">
+      <div class="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+        <div>
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-sky-500/20 border border-sky-400/40 px-2.5 py-0.5 text-[10px] font-mono font-bold text-sky-300">
+            ✉ EA UNIVERSE DIRECT MESSAGES
+          </span>
+          <h2 id="msg-modal-title" class="font-display text-base font-extrabold mt-1">Message Admin</h2>
+          <p class="text-[10.5px] font-mono text-slate-400 mt-0.5">Official Email: <a href="mailto:ncdpkt@gmail.com?subject=EA%20Universe%20Member%20Inquiry" class="text-sky-300 hover:text-amber-300 underline">ncdpkt@gmail.com</a></p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="toggleAdminInboxMode()" id="btn-admin-toggle" class="rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/35 px-2.5 py-1 text-[10.5px] font-mono font-bold text-amber-300 transition">
+            🔑 Admin Inbox
+          </button>
+          <button onclick="closeMsgModal()" class="rounded-lg bg-white/10 hover:bg-white/20 px-2.5 py-1 text-xs font-bold text-slate-300">✕</button>
+        </div>
+      </div>
+
+      <!-- Member Private Thread View -->
+      <div id="member-msg-view" class="space-y-3">
+        <div id="member-thread-box" class="h-64 overflow-y-auto space-y-2 rounded-xl bg-[#040E1C] border border-white/10 p-3 text-xs"></div>
+        <form onsubmit="sendMemberMessage(event)" class="flex gap-2">
+          <input id="member-msg-input" type="text" required placeholder="Leave a private message to EA Universe admin..." class="flex-1 rounded-xl bg-white/5 border border-sky-400/30 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+          <button type="submit" class="rounded-xl bg-gradient-to-r from-amber-400 to-sky-400 text-slate-950 font-display font-extrabold text-xs px-4 py-2 hover:opacity-95 transition">
+            Send ▸
+          </button>
+        </form>
+      </div>
+
+      <!-- Admin Multi-Member Inbox View -->
+      <div id="admin-msg-view" class="hidden space-y-3">
+        <form id="admin-pin-gate" onsubmit="event.preventDefault();unlockAdminInbox()" class="space-y-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input id="admin-user-input" type="text" required autocomplete="username" placeholder="Username" class="rounded-xl bg-white/5 border border-sky-400/35 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+            <input id="admin-pass-input" type="password" required autocomplete="current-password" placeholder="Password" class="rounded-xl bg-white/5 border border-amber-400/40 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+          </div>
+          <div id="admin-login-err" class="hidden text-[11px] font-mono text-rose-400 font-bold"></div>
+          <div class="flex items-center justify-between gap-2">
+            <button type="button" onclick="openResetModal('admin')" class="text-[11px] font-mono text-sky-300 hover:text-amber-300 underline">
+              Forgot password?
+            </button>
+            <button type="submit" class="rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display font-extrabold text-xs px-5 py-2 transition">
+              Sign In
+            </button>
+          </div>
+        </form>
+        <div id="admin-inbox-body" class="hidden grid grid-cols-1 sm:grid-cols-12 gap-3 h-72">
+          <div id="admin-member-list" class="sm:col-span-5 overflow-y-auto space-y-1.5 pr-1 border-r border-white/10"></div>
+          <div class="sm:col-span-7 flex flex-col justify-between gap-2 min-h-0">
+            <div id="admin-thread-box" class="flex-1 overflow-y-auto space-y-2 rounded-xl bg-[#040E1C] border border-white/10 p-3 text-xs"></div>
+            <form onsubmit="sendAdminReply(event)" class="flex gap-1.5">
+              <input id="admin-reply-input" type="text" required placeholder="Reply to selected member..." class="flex-1 rounded-lg bg-white/5 border border-sky-400/30 px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+              <button type="submit" class="rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs px-3 py-1.5 transition">Reply</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Password Reset Modal (Member & Admin via ncdpkt@gmail.com) -->
+  <div id="reset-modal" onclick="if(event.target===this)closeResetModal()" class="hidden fixed inset-0 z-[110] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl bg-[#07162A] border border-sky-400/40 shadow-2xl text-white p-5 space-y-3.5">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-sky-500/20 border border-sky-400/40 px-2.5 py-0.5 text-[10px] font-mono font-bold text-sky-300">
+            🔑 PASSWORD RECOVERY
+          </span>
+          <h2 id="reset-modal-title" class="font-display text-lg font-extrabold mt-1.5">Reset Password</h2>
+          <p id="reset-modal-sub" class="text-xs text-slate-400 mt-0.5">We'll email a 6-digit verification code from ncdpkt@gmail.com.</p>
+        </div>
+        <button onclick="closeResetModal()" class="rounded-lg bg-white/10 hover:bg-white/20 px-2.5 py-1 text-xs font-bold text-slate-300">✕</button>
+      </div>
+
+      <!-- Step 1: Request 6-digit code -->
+      <form id="reset-step1-form" onsubmit="requestResetCode(event)" class="space-y-2.5">
+        <input id="reset-email-input" type="email" required placeholder="Registered Email Address" class="w-full rounded-xl bg-white/5 border border-sky-400/30 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+        <div id="reset-step1-msg" class="hidden text-[11px] font-mono font-bold"></div>
+        <button id="reset-send-btn" type="submit" class="w-full rounded-xl bg-gradient-to-r from-sky-400 to-amber-400 text-slate-950 font-display font-extrabold text-xs py-2.5 hover:opacity-95 transition">
+          ✉ Send 6-Digit Reset Code
+        </button>
+      </form>
+
+      <!-- Step 2: Enter code + New Password -->
+      <form id="reset-step2-form" onsubmit="confirmResetPassword(event)" class="hidden space-y-2.5">
+        <input id="reset-code-input" type="text" required maxlength="6" placeholder="6-Digit Code from Email" class="w-full rounded-xl bg-white/5 border border-amber-400/40 px-3 py-2 text-xs font-mono tracking-widest text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+        <input id="reset-newpw-input" type="password" required minlength="4" placeholder="Create New Password (4+ chars)" class="w-full rounded-xl bg-white/5 border border-sky-400/30 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+        <div id="reset-step2-msg" class="hidden text-[11px] font-mono font-bold"></div>
+        <div class="flex gap-2">
+          <button type="button" onclick="backToResetStep1()" class="rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 font-bold text-xs px-3 py-2 transition">← Back</button>
+          <button type="submit" class="flex-1 rounded-xl bg-gradient-to-r from-amber-400 to-sky-400 text-slate-950 font-display font-extrabold text-xs py-2.5 hover:opacity-95 transition">
+            ✓ Save New Password
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Member-Only EA Detail Gate Modal -->
+  <div id="ea-gate-modal" onclick="if(event.target===this)closeEAGateModal()" class="hidden fixed inset-0 z-[100] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl bg-[#07162A] border border-amber-400/40 shadow-2xl text-white p-5 space-y-3.5">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 border border-amber-300/40 px-2.5 py-0.5 text-[10px] font-mono font-bold text-amber-300">
+            🔒 MEMBERS-ONLY EA DOSSIER
+          </span>
+          <h2 id="ea-gate-title" class="font-display text-lg font-extrabold mt-1.5">Unlock Full EA Research</h2>
+          <p class="text-xs text-slate-300 mt-0.5">Sign up free or log in as an <strong class="text-amber-300">EA Universe Member</strong> to view full EA details &amp; 5-year MT5 backtests.</p>
+        </div>
+        <button onclick="closeEAGateModal()" class="rounded-lg bg-white/10 hover:bg-white/20 px-2.5 py-1 text-xs font-bold text-slate-300">✕</button>
+      </div>
+
+      <div class="rounded-xl bg-white/5 border border-sky-400/20 p-3 space-y-1.5 text-[11.5px] text-slate-200">
+        <div class="flex items-center gap-2"><span class="text-amber-300">✦</span><span><strong>5-Year Verified MT5 Backtests</strong> (Every-Tick, 2× Spread Stress &amp; 2Y OOS)</span></div>
+        <div class="flex items-center gap-2"><span class="text-sky-300">✦</span><span><strong>Mandatory Parameters &amp; Live XM Performance</strong> per EA</span></div>
+        <div class="flex items-center gap-2"><span class="text-emerald-400">✦</span><span><strong>Member 5-Star Voting</strong> &amp; Private Direct Message to Admin</span></div>
+      </div>
+
+      <div class="flex items-center gap-1 text-[10.5px] font-mono font-bold">
+        <button type="button" onclick="setGateTab('signup')" id="gate-tab-signup" class="flex-1 rounded-lg py-1.5 bg-sky-500 text-white transition">Subscribe Free</button>
+        <button type="button" onclick="setGateTab('login')" id="gate-tab-login" class="flex-1 rounded-lg py-1.5 bg-white/10 text-slate-300 transition">Member Login</button>
+      </div>
+
+      <form onsubmit="submitGateAuth(event)" class="space-y-2">
+        <input id="gate-name" type="text" placeholder="Your Name *" class="w-full rounded-xl bg-white/5 border border-sky-400/30 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+        <input id="gate-email" type="email" required placeholder="Email Address *" class="w-full rounded-xl bg-white/5 border border-sky-400/30 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+        <input id="gate-pass" type="password" required minlength="4" placeholder="Create PIN (4+ chars) *" class="w-full rounded-xl bg-white/5 border border-sky-400/30 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+        <div id="gate-err" class="hidden text-center text-[10.5px] font-mono text-rose-400 font-bold"></div>
+        <button id="gate-submit-btn" type="submit" class="w-full rounded-xl bg-gradient-to-r from-amber-400 to-sky-400 text-slate-950 font-display font-extrabold text-xs py-2.5 shadow hover:opacity-95 transition">
+          ☀ Join Free &amp; Open EA Dossier
+        </button>
+        <div id="gate-forgot-wrap" class="hidden text-center pt-0.5">
+          <button type="button" onclick="closeEAGateModal();openResetModal('member')" class="text-[11px] font-mono text-sky-300 hover:text-amber-300 underline">
+            Forgot password?
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Member Benefits Explainer Modal -->
+  <div id="benefits-modal" onclick="if(event.target===this)closeBenefitsModal()" class="hidden fixed inset-0 z-[100] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-lg rounded-2xl bg-[#07162A] border border-sky-400/35 shadow-2xl text-white p-6 space-y-4">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 border border-amber-300/40 px-2.5 py-0.5 text-[10px] font-mono font-bold text-amber-300">
+            ☀ EA UNIVERSE · SUBSCRIBER BENEFITS
+          </span>
+          <h2 class="font-display text-xl font-extrabold mt-1.5">Why Subscribe to EA Universe?</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Join <strong id="modal-member-count" class="text-emerald-400 font-mono">0</strong> members following our live real-XM multi-EA portfolio.</p>
+        </div>
+        <button onclick="closeBenefitsModal()" class="rounded-lg bg-white/10 hover:bg-white/20 px-2.5 py-1 text-xs font-bold text-slate-300">✕</button>
+      </div>
+
+      <div class="space-y-2.5 text-xs">
+        <div class="rounded-xl bg-white/5 border border-sky-400/20 p-3 flex items-start gap-3">
+          <span class="text-lg leading-none">⚡</span>
+          <div>
+            <div class="font-bold text-sky-200">Real-Time Trade &amp; Scan Alerts</div>
+            <p class="text-slate-400 mt-0.5 leading-relaxed">Get instant notifications when any of the 8 active EAs arms a setup, opens a trade, or closes a position on real XM.</p>
+          </div>
+        </div>
+        <div class="rounded-xl bg-white/5 border border-sky-400/20 p-3 flex items-start gap-3">
+          <span class="text-lg leading-none">📊</span>
+          <div>
+            <div class="font-bold text-amber-300">Full 8-EA Backtest &amp; Strategy Dossiers</div>
+            <p class="text-slate-400 mt-0.5 leading-relaxed">Access verified MT4 backtest reports, max-DD guardrails, risk-scaling rules, and strategy breakdowns for every EA in the fleet.</p>
+          </div>
+        </div>
+        <div class="rounded-xl bg-white/5 border border-sky-400/20 p-3 flex items-start gap-3">
+          <span class="text-lg leading-none">📅</span>
+          <div>
+            <div class="font-bold text-emerald-300">2027+ Live Track Record &amp; Weekly Recaps</div>
+            <p class="text-slate-400 mt-0.5 leading-relaxed">Receive weekly real-account performance summaries, G8 currency strength shifts, and Tier-1 macro news risk windows (GMT+7).</p>
+          </div>
+        </div>
+        <div class="rounded-xl bg-white/5 border border-sky-400/20 p-3 flex items-start gap-3">
+          <span class="text-lg leading-none">🌟</span>
+          <div>
+            <div class="font-bold text-sky-300">Early Access to Copy / Signal &amp; VIP Updates</div>
+            <p class="text-slate-400 mt-0.5 leading-relaxed">Priority invitations when XM Copy Trading, MQL5 Signals, or new flagship EA releases launch in 2027.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-2 flex items-center justify-between gap-3 border-t border-white/10">
+        <span class="text-[10px] font-mono text-slate-400">Educational &amp; research monitor only · Not financial advice</span>
+        <button onclick="focusSubscribeForm()" class="shrink-0 rounded-xl bg-gradient-to-r from-amber-400 to-sky-400 text-slate-950 font-display font-extrabold text-xs px-4 py-2 shadow hover:opacity-95 transition">
+          ☀ Subscribe Now
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = window.location.origin;
+
+    let mode = 'midnight';
+    let currentAccount = 2631655;
+    let eqRange = 'all';
+    let centerTab = 'eas'; // 'eas' | 'open' | 'closed'
+    let btTab = '5y'; // '5y' | '2xsp' | 'oos2y'
+    let activeEAId = null; // null = One-Page Solar Deck | string = EA Detail & Backtest Page
+    let liveState = null;
+    let liveEquity = null;
+    let lockIdx = 0;
+
+    // ==================== PERSISTENT SQLITE MEMBERS & STAR RATINGS (via :8787 API) ====================
+    const VOTER_KEY = 'ea_universe_voter_id_v1';
+    function getVoterId() {
+      let id = localStorage.getItem(VOTER_KEY);
+      if (!id) {
+        id = 'v_' + Math.random().toString(36).slice(2) + '_' + Date.now().toString(36);
+        localStorage.setItem(VOTER_KEY, id);
+      }
+      return id;
+    }
+
+    let memberCount = 0;
+    let ratingsMap = {};
+    let authTab = 'signup'; // 'signup' | 'login'
+    let gateTab = 'signup';
+    let pendingEAId = null;
+    let pendingAction = 'ea'; // 'ea' | 'message'
+
+    function openMemberMessageEntry() {
+      if (memberSession) {
+        openMsgModal(false);
+      } else {
+        openMessageGateModal();
+      }
+    }
+
+    function openMessageGateModal() {
+      pendingEAId = null;
+      pendingAction = 'message';
+      const titleEl = document.getElementById('ea-gate-title');
+      if (titleEl) titleEl.textContent = 'Leave a Private Message to Admin';
+      const err = document.getElementById('gate-err');
+      if (err) err.classList.add('hidden');
+      setGateTab('signup');
+      document.getElementById('ea-gate-modal').classList.remove('hidden');
+    }
+
+    function openEAGateModal(eaId) {
+      pendingEAId = eaId;
+      pendingAction = 'ea';
+      const d = liveState || FALLBACK;
+      const ea = (d.eas || []).find(x => x.id === eaId);
+      const titleEl = document.getElementById('ea-gate-title');
+      if (titleEl) titleEl.textContent = ea ? `Unlock #${ea.slot} ${ea.name}` : 'Unlock Full EA Research';
+      const err = document.getElementById('gate-err');
+      if (err) err.classList.add('hidden');
+      setGateTab('signup');
+      document.getElementById('ea-gate-modal').classList.remove('hidden');
+    }
+    function closeEAGateModal() {
+      document.getElementById('ea-gate-modal').classList.add('hidden');
+      pendingEAId = null;
+      pendingAction = 'ea';
+    }
+    function setGateTab(tab) {
+      gateTab = tab;
+      const nameEl = document.getElementById('gate-name');
+      const passEl = document.getElementById('gate-pass');
+      const btnEl = document.getElementById('gate-submit-btn');
+      const tSign = document.getElementById('gate-tab-signup');
+      const tLog = document.getElementById('gate-tab-login');
+      const fWrap = document.getElementById('gate-forgot-wrap');
+      const suffix = pendingAction === 'message' ? 'Leave a Message' : 'Open EA Dossier';
+      if (tab === 'signup') {
+        nameEl.classList.remove('hidden');
+        nameEl.required = true;
+        passEl.placeholder = 'Create Password (4+ chars) *';
+        btnEl.textContent = `☀ Join Free & ${suffix}`;
+        tSign.className = 'flex-1 rounded-lg py-1.5 bg-sky-500 text-white transition';
+        tLog.className = 'flex-1 rounded-lg py-1.5 bg-white/10 text-slate-300 transition';
+        if (fWrap) fWrap.classList.add('hidden');
+      } else {
+        nameEl.classList.add('hidden');
+        nameEl.required = false;
+        passEl.placeholder = 'Your Password *';
+        btnEl.textContent = `🔓 Login & ${suffix}`;
+        tSign.className = 'flex-1 rounded-lg py-1.5 bg-white/10 text-slate-300 transition';
+        tLog.className = 'flex-1 rounded-lg py-1.5 bg-amber-400 text-slate-950 transition';
+        if (fWrap) fWrap.classList.remove('hidden');
+      }
+    }
+    async function submitGateAuth(e) {
+      e.preventDefault();
+      const email = document.getElementById('gate-email').value.trim();
+      const passcode = document.getElementById('gate-pass').value.trim();
+      const err = document.getElementById('gate-err');
+      try {
+        let url = `${API_BASE}/api/members/login`;
+        let body = { email, passcode };
+        if (gateTab === 'signup') {
+          const name = document.getElementById('gate-name').value.trim();
+          if (!name) return;
+          url = `${API_BASE}/api/members`;
+          body = { name, email, passcode };
+        }
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (data.ok && data.member) {
+          if (data.count != null) memberCount = Number(data.count);
+          const targetId = pendingEAId;
+          const action = pendingAction;
+          closeEAGateModal();
+          saveSession({ ...data.member, passcode });
+          if (action === 'message') {
+            openMsgModal(false);
+          } else if (targetId) {
+            activeEAId = targetId;
+            btTab = '5y';
+            render(true);
+          }
+        } else if (err) {
+          err.textContent = data.error || 'Authentication failed.';
+          err.classList.remove('hidden');
+        }
+      } catch {
+        if (err) {
+          err.textContent = 'Server unreachable.';
+          err.classList.remove('hidden');
+        }
+      }
+    }
+    const SESSION_KEY = 'ea_universe_member_session_v1';
+    const ADMIN_KEY = 'ea_universe_admin_token_v3';
+    let memberSession = (() => {
+      try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); }
+      catch { return null; }
+    })();
+    let adminMode = false;
+    let adminAuth = (() => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(ADMIN_KEY) || 'null');
+        return (saved && saved.token) ? saved : null;
+      } catch { return null; }
+    })();
+    let adminThreads = [];
+    let adminSelectedMemberId = null;
+    let resetRole = 'member';
+
+    function adminAuthHeaders() {
+      return adminAuth && adminAuth.token
+        ? { 'Authorization': `Bearer ${adminAuth.token}` }
+        : {};
+    }
+
+    function syncAdminHeaderControls() {
+      const sel = document.getElementById('acct-select');
+      const badge = document.getElementById('public-acct-badge');
+      if (adminAuth && adminAuth.token) {
+        if (sel) sel.classList.remove('hidden');
+        if (badge) badge.classList.add('hidden');
+      } else {
+        if (sel) sel.classList.add('hidden');
+        if (badge) badge.classList.remove('hidden');
+      }
+    }
+
+    function openResetModal(role = 'member') {
+      resetRole = role;
+      const modal = document.getElementById('reset-modal');
+      const title = document.getElementById('reset-modal-title');
+      const sub = document.getElementById('reset-modal-sub');
+      const emailInp = document.getElementById('reset-email-input');
+      const m1 = document.getElementById('reset-step1-msg');
+      const m2 = document.getElementById('reset-step2-msg');
+      if (m1) m1.classList.add('hidden');
+      if (m2) m2.classList.add('hidden');
+      document.getElementById('reset-step1-form').classList.remove('hidden');
+      document.getElementById('reset-step2-form').classList.add('hidden');
+      if (role === 'admin') {
+        title.textContent = 'Reset Admin Password';
+        sub.textContent = 'A 6-digit recovery code will be sent to ncdpkt@gmail.com.';
+        emailInp.value = 'ncdpkt@gmail.com';
+        emailInp.readOnly = true;
+      } else {
+        title.textContent = 'Reset Member Password';
+        sub.textContent = 'Enter your registered email — we will send a 6-digit reset code from ncdpkt@gmail.com.';
+        emailInp.value = '';
+        emailInp.readOnly = false;
+      }
+      modal.classList.remove('hidden');
+    }
+    function closeResetModal() {
+      document.getElementById('reset-modal').classList.add('hidden');
+    }
+    function backToResetStep1() {
+      document.getElementById('reset-step2-form').classList.add('hidden');
+      document.getElementById('reset-step1-form').classList.remove('hidden');
+    }
+    async function requestResetCode(e) {
+      e.preventDefault();
+      const email = document.getElementById('reset-email-input').value.trim();
+      const msg = document.getElementById('reset-step1-msg');
+      const btn = document.getElementById('reset-send-btn');
+      btn.disabled = true;
+      btn.textContent = 'Sending code...';
+      try {
+        const res = await fetch(`${API_BASE}/api/auth/forgot-password`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role: resetRole, email }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          msg.textContent = data.message || 'Code sent! Check your email.';
+          msg.className = 'text-[11px] font-mono text-emerald-400 font-bold';
+          msg.classList.remove('hidden');
+          document.getElementById('reset-step1-form').classList.add('hidden');
+          document.getElementById('reset-step2-form').classList.remove('hidden');
+          const m2 = document.getElementById('reset-step2-msg');
+          m2.textContent = data.message || 'Check your email for the 6-digit code.';
+          m2.className = 'text-[11px] font-mono text-emerald-400 font-bold';
+          m2.classList.remove('hidden');
+        } else {
+          msg.textContent = data.error || 'Could not send reset code.';
+          msg.className = 'text-[11px] font-mono text-rose-400 font-bold';
+          msg.classList.remove('hidden');
+        }
+      } catch {
+        msg.textContent = 'Server unreachable.';
+        msg.className = 'text-[11px] font-mono text-rose-400 font-bold';
+        msg.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '✉ Send 6-Digit Reset Code';
+      }
+    }
+    async function confirmResetPassword(e) {
+      e.preventDefault();
+      const email = document.getElementById('reset-email-input').value.trim();
+      const code = document.getElementById('reset-code-input').value.trim();
+      const new_password = document.getElementById('reset-newpw-input').value.trim();
+      const msg = document.getElementById('reset-step2-msg');
+      try {
+        const res = await fetch(`${API_BASE}/api/auth/reset-password`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role: resetRole, email, code, new_password }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          document.getElementById('reset-code-input').value = '';
+          document.getElementById('reset-newpw-input').value = '';
+          closeResetModal();
+          if (data.role === 'admin' && data.token) {
+            adminAuth = { username: data.username || 'admin', token: data.token };
+            localStorage.setItem(ADMIN_KEY, JSON.stringify(adminAuth));
+            syncAdminHeaderControls();
+            render(true);
+            openMsgModal(true);
+          } else if (data.member) {
+            saveSession({ ...data.member, passcode: new_password });
+          }
+        } else {
+          msg.textContent = data.error || 'Reset failed.';
+          msg.className = 'text-[11px] font-mono text-rose-400 font-bold';
+          msg.classList.remove('hidden');
+        }
+      } catch {
+        msg.textContent = 'Server unreachable.';
+        msg.className = 'text-[11px] font-mono text-rose-400 font-bold';
+        msg.classList.remove('hidden');
+      }
+    }
+
+    function logoutAdmin() {
+      adminAuth = null;
+      localStorage.removeItem(ADMIN_KEY);
+      activeEAId = null;
+      currentAccount = 2631655;
+      syncAdminHeaderControls();
+      const gate = document.getElementById('admin-pin-gate');
+      const body = document.getElementById('admin-inbox-body');
+      if (gate) gate.classList.remove('hidden');
+      if (body) body.classList.add('hidden');
+      render(true);
+    }
+
+    function saveSession(sess) {
+      memberSession = sess;
+      if (sess) localStorage.setItem(SESSION_KEY, JSON.stringify(sess));
+      else localStorage.removeItem(SESSION_KEY);
+      render(true);
+    }
+
+    function logoutMember() {
+      saveSession(null);
+    }
+
+    async function submitInlineAuth(e) {
+      e.preventDefault();
+      const email = document.getElementById('in-mem-email').value.trim();
+      const passcode = document.getElementById('in-mem-pass').value.trim();
+      const msg = document.getElementById('in-mem-msg');
+      if (!email || !passcode) return;
+
+      try {
+        let url = `${API_BASE}/api/members/login`;
+        let body = { email, passcode };
+        if (authTab === 'signup') {
+          const name = document.getElementById('in-mem-name').value.trim();
+          if (!name) return;
+          url = `${API_BASE}/api/members`;
+          body = { name, email, passcode };
+        }
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (data.ok && data.member) {
+          if (data.count != null) memberCount = Number(data.count);
+          saveSession({ ...data.member, passcode });
+        } else if (msg) {
+          msg.textContent = data.error || 'Authentication failed.';
+          msg.className = 'text-center text-[9.5px] font-mono text-rose-400 font-bold';
+          msg.classList.remove('hidden');
+        }
+      } catch {
+        if (msg) {
+          msg.textContent = 'Server unreachable.';
+          msg.className = 'text-center text-[9.5px] font-mono text-rose-400 font-bold';
+          msg.classList.remove('hidden');
+        }
+      }
+    }
+
+    async function openMsgModal(asAdmin = false) {
+      adminMode = asAdmin;
+      document.getElementById('msg-modal').classList.remove('hidden');
+      syncMsgModalView();
+      if (adminMode && adminAuth && adminAuth.token) {
+        await loadAdminInboxWithToken();
+      } else if (!adminMode && memberSession) {
+        await loadMyMessages();
+      }
+    }
+    function closeMsgModal() {
+      document.getElementById('msg-modal').classList.add('hidden');
+    }
+    function toggleAdminInboxMode() {
+      adminMode = !adminMode;
+      syncMsgModalView();
+      if (!adminMode && memberSession) loadMyMessages();
+    }
+    function syncMsgModalView() {
+      const mView = document.getElementById('member-msg-view');
+      const aView = document.getElementById('admin-msg-view');
+      const title = document.getElementById('msg-modal-title');
+      const btn = document.getElementById('btn-admin-toggle');
+      if (adminMode) {
+        mView.classList.add('hidden');
+        aView.classList.remove('hidden');
+        title.textContent = 'Admin Inbox · Individual Member Threads';
+        btn.textContent = '← Member View';
+      } else {
+        aView.classList.add('hidden');
+        mView.classList.remove('hidden');
+        title.textContent = memberSession ? `Private Thread · ${memberSession.name}` : 'Please Log In to Message Admin';
+        btn.textContent = '🔑 Admin Inbox';
+      }
+    }
+    function renderMessageBubbles(msgs) {
+      if (!msgs || !msgs.length) {
+        return '<div class="text-center text-slate-500 font-mono py-8">No messages yet. Leave a note below!</div>';
+      }
+      return msgs.map(m => {
+        const isAdmin = m.sender === 'admin';
+        return `
+          <div class="flex ${isAdmin ? 'justify-start' : 'justify-end'}">
+            <div class="max-w-[82%] rounded-xl px-3 py-2 border ${isAdmin ? 'bg-amber-400/15 border-amber-300/35 text-amber-100' : 'bg-sky-500/20 border-sky-400/35 text-sky-50'}">
+              <div class="text-[9px] font-mono ${isAdmin ? 'text-amber-300' : 'text-sky-300'} mb-0.5">${isAdmin ? '☀ Admin' : 'You'} · ${(m.created_bkk || '').slice(5, 16)}</div>
+              <div class="leading-snug break-words">${m.message}</div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+    async function loadMyMessages() {
+      if (!memberSession) return;
+      const box = document.getElementById('member-thread-box');
+      try {
+        const res = await fetch(`${API_BASE}/api/messages?email=${encodeURIComponent(memberSession.email)}&passcode=${encodeURIComponent(memberSession.passcode)}`);
+        const data = await res.json();
+        if (box) {
+          box.innerHTML = renderMessageBubbles(data.messages || []);
+          box.scrollTop = box.scrollHeight;
+        }
+      } catch {}
+    }
+    async function sendMemberMessage(e) {
+      e.preventDefault();
+      if (!memberSession) return;
+      const inp = document.getElementById('member-msg-input');
+      const text = inp.value.trim();
+      if (!text) return;
+      try {
+        const res = await fetch(`${API_BASE}/api/messages`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: memberSession.email, passcode: memberSession.passcode, message: text }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          inp.value = '';
+          const box = document.getElementById('member-thread-box');
+          if (box) {
+            box.innerHTML = renderMessageBubbles(data.messages || []);
+            box.scrollTop = box.scrollHeight;
+          }
+        }
+      } catch {}
+    }
+    async function loadAdminInboxWithToken() {
+      if (!adminAuth || !adminAuth.token) return false;
+      try {
+        const res = await fetch(`${API_BASE}/api/admin/messages`, {
+          headers: adminAuthHeaders(),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          adminThreads = data.threads || [];
+          document.getElementById('admin-pin-gate').classList.add('hidden');
+          document.getElementById('admin-inbox-body').classList.remove('hidden');
+          if (!adminSelectedMemberId && adminThreads.length) adminSelectedMemberId = adminThreads[0].member_id;
+          renderAdminInbox();
+          syncAdminHeaderControls();
+          return true;
+        } else {
+          // Token expired — clear session and show login gate
+          adminAuth = null;
+          localStorage.removeItem(ADMIN_KEY);
+          syncAdminHeaderControls();
+          document.getElementById('admin-pin-gate').classList.remove('hidden');
+          document.getElementById('admin-inbox-body').classList.add('hidden');
+          return false;
+        }
+      } catch {
+        return false;
+      }
+    }
+
+    async function unlockAdminInbox() {
+      const uInp = document.getElementById('admin-user-input');
+      const pInp = document.getElementById('admin-pass-input');
+      const errEl = document.getElementById('admin-login-err');
+      const username = (uInp ? uInp.value : '').trim();
+      const password = (pInp ? pInp.value : '').trim();
+      if (!username || !password) return;
+      if (errEl) errEl.classList.add('hidden');
+      try {
+        const loginRes = await fetch(`${API_BASE}/api/admin/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password }),
+        });
+        const loginData = await loginRes.json();
+        if (loginData.ok && loginData.token) {
+          adminAuth = { username: loginData.username || username, token: loginData.token };
+          localStorage.setItem(ADMIN_KEY, JSON.stringify(adminAuth));
+          if (pInp) pInp.value = '';
+          syncAdminHeaderControls();
+          await loadAdminInboxWithToken();
+          render(true);
+          if (pendingEAId) {
+            const targetId = pendingEAId;
+            pendingEAId = null;
+            closeMsgModal();
+            activeEAId = targetId;
+            btTab = '5y';
+            render(true);
+          }
+        } else if (errEl) {
+          errEl.textContent = loginData.error || 'Invalid credentials.';
+          errEl.classList.remove('hidden');
+        }
+      } catch {
+        if (errEl) {
+          errEl.textContent = 'Server unreachable.';
+          errEl.classList.remove('hidden');
+        }
+      }
+    }
+    function selectAdminMember(mid) {
+      adminSelectedMemberId = mid;
+      renderAdminInbox();
+    }
+    function renderAdminInbox() {
+      const listEl = document.getElementById('admin-member-list');
+      const boxEl = document.getElementById('admin-thread-box');
+      if (!listEl || !boxEl) return;
+      if (!adminThreads.length) {
+        listEl.innerHTML = '<div class="text-xs text-slate-500 font-mono p-2">No members registered yet.</div>';
+        boxEl.innerHTML = '<div class="text-xs text-slate-500 font-mono text-center py-8">Select a member to view messages.</div>';
+        return;
+      }
+      listEl.innerHTML = adminThreads.map(t => `
+        <button onclick="selectAdminMember(${t.member_id})" class="w-full text-left rounded-lg px-2.5 py-2 border transition ${t.member_id === adminSelectedMemberId ? 'bg-amber-400/20 border-amber-300/50' : 'bg-white/5 border-white/10 hover:bg-white/10'}">
+          <div class="flex items-center justify-between gap-1 text-xs font-bold text-white">
+            <span class="truncate">${t.name}</span>
+            <span class="rounded bg-sky-500/25 px-1.5 py-0.5 text-[9.5px] font-mono text-sky-300">${t.message_count}</span>
+          </div>
+          <div class="text-[10px] font-mono text-slate-400 truncate">${t.email}</div>
+        </button>`).join('');
+      const sel = adminThreads.find(t => t.member_id === adminSelectedMemberId) || adminThreads[0];
+      boxEl.innerHTML = sel.messages.length === 0
+        ? `<div class="text-center text-slate-500 font-mono py-8">No messages from ${sel.name} yet.</div>`
+        : sel.messages.map(m => {
+            const isAdmin = m.sender === 'admin';
+            return `
+              <div class="flex ${isAdmin ? 'justify-end' : 'justify-start'}">
+                <div class="max-w-[85%] rounded-xl px-3 py-2 border ${isAdmin ? 'bg-amber-400/20 border-amber-300/40 text-amber-100' : 'bg-sky-500/15 border-sky-400/30 text-sky-50'}">
+                  <div class="text-[9px] font-mono ${isAdmin ? 'text-amber-300' : 'text-sky-300'} mb-0.5">${isAdmin ? 'You (Admin)' : sel.name} · ${(m.created_bkk || '').slice(5, 16)}</div>
+                  <div class="leading-snug break-words">${m.message}</div>
+                </div>
+              </div>`;
+          }).join('');
+      boxEl.scrollTop = boxEl.scrollHeight;
+    }
+    async function sendAdminReply(e) {
+      e.preventDefault();
+      if (!adminAuth || !adminAuth.token || !adminSelectedMemberId) return;
+      const inp = document.getElementById('admin-reply-input');
+      const text = inp.value.trim();
+      if (!text) return;
+      try {
+        const res = await fetch(`${API_BASE}/api/admin/reply`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...adminAuthHeaders() },
+          body: JSON.stringify({ member_id: adminSelectedMemberId, message: text }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          inp.value = '';
+          adminThreads = data.threads || [];
+          renderAdminInbox();
+        }
+      } catch {}
+    }
+
+    let eaLinksMap = {}; // { [ea_id]: { youtube_url, mql5_url, price_label, pitch } }
+
+    function extractYouTubeId(url) {
+      if (!url) return '';
+      const s = url.trim();
+      const patterns = [
+        /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([A-Za-z0-9_-]{11})/,
+        /^([A-Za-z0-9_-]{11})$/
+      ];
+      for (const re of patterns) {
+        const m = s.match(re);
+        if (m) return m[1];
+      }
+      return '';
+    }
+
+    async function fetchEALinks() {
+      try {
+        const res = await fetch(`${API_BASE}/api/ea-links`);
+        if (res.ok) eaLinksMap = await res.json();
+      } catch {}
+    }
+
+    async function saveAdminEALinks(e, eaId) {
+      e.preventDefault();
+      if (!adminAuth || !adminAuth.token) return;
+      const youtube_url = (document.getElementById('adm-yt-url')?.value || '').trim();
+      const mql5_url = (document.getElementById('adm-mql5-url')?.value || '').trim();
+      const price_label = (document.getElementById('adm-price-lbl')?.value || '').trim();
+      const pitch = (document.getElementById('adm-pitch-txt')?.value || '').trim();
+      const statusEl = document.getElementById('adm-links-status');
+      try {
+        const res = await fetch(`${API_BASE}/api/admin/ea-links`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...adminAuthHeaders() },
+          body: JSON.stringify({ ea_id: eaId, youtube_url, mql5_url, price_label, pitch }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          eaLinksMap = data.links || eaLinksMap;
+          render(true);
+          const s2 = document.getElementById('adm-links-status');
+          if (s2) {
+            s2.textContent = '✓ Saved!';
+            s2.className = 'text-[10px] font-mono text-emerald-400 font-bold';
+          }
+        } else if (statusEl) {
+          statusEl.textContent = data.error || 'Save failed';
+          statusEl.className = 'text-[10px] font-mono text-rose-400 font-bold';
+        }
+      } catch {}
+    }
+
+    function inquireAboutEA(eaSlot, eaName) {
+      openMemberMessageEntry();
+      setTimeout(() => {
+        const inp = document.getElementById('member-msg-input');
+        if (inp && !inp.value) {
+          inp.value = `Hi Admin! I'm interested in getting #${eaSlot} ${eaName} on MQL5 Market.`;
+          inp.focus();
+        }
+      }, 250);
+    }
+
+    function updateMemberUI() {
+      const mod = document.getElementById('modal-member-count');
+      const inl = document.getElementById('inline-member-count');
+      if (mod) mod.textContent = String(memberCount);
+      if (inl) inl.textContent = String(memberCount);
+    }
+
+    async function fetchMembersAndRatings() {
+      try {
+        const [mRes, rRes] = await Promise.all([
+          fetch(`${API_BASE}/api/members`),
+          fetch(`${API_BASE}/api/ratings?voter_id=${encodeURIComponent(getVoterId())}`),
+        ]);
+        if (mRes.ok) {
+          const md = await mRes.json();
+          memberCount = Number(md.count || 0);
+          updateMemberUI();
+        }
+        if (rRes.ok) {
+          ratingsMap = await rRes.json();
+          updateHeaderPortfolioRating();
+          render();
+        }
+      } catch {
+        // graceful offline fallback
+      }
+    }
+
+    function openBenefitsModal() {
+      updateMemberUI();
+      document.getElementById('benefits-modal').classList.remove('hidden');
+    }
+    function closeBenefitsModal() {
+      document.getElementById('benefits-modal').classList.add('hidden');
+    }
+    function focusSubscribeForm() {
+      closeBenefitsModal();
+      const inp = document.getElementById('in-mem-name');
+      if (inp) inp.focus();
+    }
+
+    function getEARating(eaId) {
+      const rec = ratingsMap[eaId] || { avg: 0, count: 0, myVote: 0 };
+      return { avg: Number(rec.avg || 0), count: Number(rec.count || 0), myVote: Number(rec.myVote || 0) };
+    }
+
+    async function voteEA(eaId, stars) {
+      try {
+        const res = await fetch(`${API_BASE}/api/ratings`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ea_id: eaId, stars, voter_id: getVoterId() }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.ratings) ratingsMap = data.ratings;
+          updateHeaderPortfolioRating();
+          render(true);
+        }
+      } catch {}
+    }
+
+    function updateHeaderPortfolioRating() {
+      const el = document.getElementById('hdr-portfolio-rating');
+      if (!el) return;
+      const rt = getEARating('__portfolio__');
+      const starsHtml = [1, 2, 3, 4, 5].map(s => {
+        const filled = s <= (rt.myVote || Math.round(rt.avg));
+        return `<button onclick="voteEA('__portfolio__', ${s})" title="Rate EA Universe ${s}★" class="text-xs leading-none transition hover:scale-125 ${filled ? 'text-amber-400' : 'text-slate-500 hover:text-amber-300'}">★</button>`;
+      }).join('');
+      el.innerHTML = `<span class="text-[9.5px] text-slate-400 uppercase hidden sm:inline">Rate</span><span class="inline-flex items-center gap-0.5">${starsHtml}</span><span class="text-[10px] font-bold text-amber-300">${rt.count > 0 ? rt.avg.toFixed(1) : '—'}</span><span class="text-[9.5px] text-slate-400">(${rt.count})</span>`;
+    }
+
+    async function submitInlineMember(e) {
+      e.preventDefault();
+      const name = document.getElementById('in-mem-name').value.trim();
+      const email = document.getElementById('in-mem-email').value.trim();
+      if (!name || !email) return;
+      try {
+        const res = await fetch(`${API_BASE}/api/members`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, email }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          memberCount = Number(data.count || memberCount);
+          updateMemberUI();
+          e.target.reset();
+          const msg = document.getElementById('in-mem-msg');
+          if (msg) {
+            msg.textContent = `✓ Subscribed ${name}! (${memberCount} total)`;
+            msg.classList.remove('hidden');
+            setTimeout(() => msg.classList.add('hidden'), 3000);
+          }
+        }
+      } catch {}
+    }
+
+    // Live FX Market Session Detector (Asia/Bangkok GMT+7)
+    function getMarketSessionBkk() {
+      const now = new Date();
+      const bkk = new Date(now.getTime() + (7 * 60 + now.getTimezoneOffset()) * 60000);
+      const day = bkk.getDay(); // 0=Sun, 6=Sat
+      const hr = bkk.getHours();
+      const closed = (day === 6 && hr >= 5) || (day === 0) || (day === 1 && hr < 5);
+      if (closed) return { isOpen: false, badge: 'CLOSED', label: 'MARKET CLOSED', detail: 'Weekend · Opens Mon 05:00 BKK' };
+      if (hr >= 20 || hr < 0) return { isOpen: true, badge: 'MARKET OPEN', label: 'LDN + NY', detail: 'Peak Liquidity Overlap' };
+      if (hr >= 14 && hr < 20) return { isOpen: true, badge: 'MARKET OPEN', label: 'LONDON', detail: 'European Session Active' };
+      if (hr >= 7 && hr < 14) return { isOpen: true, badge: 'MARKET OPEN', label: 'TOKYO / ASIA', detail: 'Asian Session Active' };
+      return { isOpen: true, badge: 'MARKET OPEN', label: 'NEW YORK', detail: 'US Late / Sydney Open' };
+    }
+    function removeMember(idx) {
+      const list = loadMembers();
+      list.splice(idx, 1);
+      saveMembers(list);
+    }
+    function exportMembersCsv() {
+      const list = loadMembers();
+      const rows = [['Name', 'Email', 'Contact', 'Tier', 'Joined'], ...list.map(m => [m.name, m.email, m.contact, m.tier, m.joined])];
+      const csv = rows.map(r => r.map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = 'NCDP_Members.csv';
+      a.click();
+    }
+
+    // Backtest Dossier (Real 5Y MT5 Every-Tick wired for #1 ChronosApex; ready for #2–#8!)
+    const BACKTEST_META = {
+      chronos_apex_ft: {
+        verified: true,
+        period: '2021.11.15 – 2026.11.13 (5Y MT5 Every-Tick · 99% Quality)',
+        engine: 'Hydra 8-Spread Bilateral Stat-Arb + AQR Mean-Reversion across 14 G8 pairs (H1–H6) on XM Zero ($500 start).',
+        reportUrl: '/backtests/chronos_5y_et.htm',
+        quality: [
+          { k: 'History Quality', v: '99% (MT5 Native)' },
+          { k: 'Tick Model', v: 'Every Tick (1.21M)' },
+          { k: 'Execution Cost', v: 'XM Zero $7/lot RT' },
+          { k: '2× Spread Stress', v: 'PASS · 5/5 Win Yrs' },
+        ],
+        mandatoryParams: [
+          { k: 'Magic Base', v: '202701000' },
+          { k: 'Hydra Risk / Max Open', v: '3.0% · Max 8' },
+          { k: 'AQR Risk / Max Open', v: '0.90% · Max 3' },
+          { k: 'Hydra Z Entry / Exit / Stop', v: '±2.10 / 0.00 / ±4.00' },
+          { k: 'House-Money Boost', v: 'ON (+2.0% → 1.65×)' },
+          { k: 'HWM DD Tiers (1/2/3)', v: '14.5% / 19.5% / 23.5%' },
+          { k: 'Hard Flatten / Daily CB', v: '29.2% / -9.0%' },
+          { k: 'Max Port Risk / Margin', v: '30.0% / 42.0%' },
+          { k: 'Max Spread (Maj / Cross)', v: '2.2p / 3.8p' },
+          { k: 'Tier-1 News Filter', v: 'ON (±30m BKK CSV)' },
+        ],
+        runs: {
+          '5y': {
+            label: '5Y Every-Tick',
+            window: '2021.11.15 – 2026.11.13 (1.21M Ticks)',
+            finalBal: '$24,054.33',
+            netProfit: '+$23,554 (+4,711%)',
+            cagr: '116.99% / yr',
+            pf: '1.57 (Pair)',
+            maxDD: '22.19%',
+            calmar: '4.72',
+            sharpe: '2.83',
+            winRate: '63.1%',
+            trades: '502 pairs (1,004 legs)',
+            winYrs: '5 / 5 Years',
+            img: '/backtests/chronos_5y_et.png',
+          },
+          '2xsp': {
+            label: '5Y 2× Spread Stress',
+            window: '2021.11.15 – 2026.11.13 (2× Spread)',
+            finalBal: '$17,586.32',
+            netProfit: '+$17,086 (+3,417%)',
+            cagr: '103.82% / yr',
+            pf: '1.52 (Pair)',
+            maxDD: '22.98%',
+            calmar: '4.15',
+            sharpe: '2.60',
+            winRate: '62.2%',
+            trades: '503 pairs (1,006 legs)',
+            winYrs: '5 / 5 Years',
+            img: '/backtests/chronos_5y_2xsp.png',
+          },
+          'oos2y': {
+            label: '2Y Out-of-Sample',
+            window: '2024.11.15 – 2026.11.13 (OOS)',
+            finalBal: '$1,593.68',
+            netProfit: '+$1,094 (+219%)',
+            cagr: '78.53% / yr',
+            pf: '1.47 (Pair)',
+            maxDD: '21.82%',
+            calmar: '3.17',
+            sharpe: '2.12',
+            winRate: '59.8%',
+            trades: '194 pairs (388 legs)',
+            winYrs: '3 / 3 Cal. Yrs',
+            img: '/backtests/chronos_oos2y.png',
+          },
+        },
+      },
+      apex_singularity_mv: {
+        verified: true,
+        period: '2021.11.15 – 2026.11.13 (5Y MT5 Every-Tick · 99%–100% Quality)',
+        engine: '9-Slot Zero-Overlap Bilateral Kalman/OLS/FIX Stat-Arb + 3-Leg FX Butterfly (H3–H8, 10 Engines) on XM Zero ($500 start).',
+        reportUrl: '/backtests/singularity_5y.htm',
+        quality: [
+          { k: 'History Quality', v: '99%–100% MT5' },
+          { k: 'Tick Model', v: 'Every Tick (1.21M–17.9M)' },
+          { k: 'Execution Cost', v: 'XM Zero $7/lot RT' },
+          { k: '2× Spread Stress', v: 'PASS · 5/5 Win Yrs' },
+        ],
+        mandatoryParams: [
+          { k: 'Magic Base', v: '202731000' },
+          { k: 'Pillar 1 / BF Risk', v: '5.0% Stat / 5.2% BF' },
+          { k: 'House-Money 2-Stage', v: '+2.0%→1.65× / +4.5%→2.15×' },
+          { k: 'HWM DD Tiers (1/2/3)', v: '10.0% / 14.0% / 17.5%' },
+          { k: 'Hard Flatten / Daily CB', v: '28.0% / -8.5%' },
+          { k: 'Max Port Risk / Margin', v: '26.0% / 48.0%' },
+          { k: 'Max Spread (Maj / Cross)', v: '3.0p / 5.5p' },
+          { k: 'Tier-1 News Filter', v: 'ON (±30m BKK CSV)' },
+        ],
+        runs: {
+          '5y':    { label: '5Y Every-Tick', window: '2021.11.15 – 2026.11.13 (1.21M Ticks)', finalBal: '$20,567.52', netProfit: '+$20,068 (+4,014%)', cagr: '110.30% / yr', pf: '1.28', maxDD: '21.94%', calmar: '4.36', sharpe: '—', winRate: '55.4%', trades: '1,056 legs', winYrs: '6 / 6 Cal. Yrs', img: '/backtests/singularity_5y.png' },
+          '2xsp':  { label: '5Y 2× Spread Stress', window: '2021.11.15 – 2026.11.13 (2× Spread)', finalBal: '$11,549.28', netProfit: '+$11,049 (+2,210%)', cagr: '87.38% / yr', pf: '1.27', maxDD: '22.63%', calmar: '2.76', sharpe: '—', winRate: '54.0%', trades: '1,025 legs', winYrs: '5 / 5 Years', img: '/backtests/singularity_2xsp.png' },
+          'oos2y': { label: '2Y Out-of-Sample', window: '2024.11.15 – 2026.11.13 (OOS)', finalBal: '$2,038.91', netProfit: '+$1,539 (+308%)', cagr: '101.94% / yr', pf: '1.27', maxDD: '22.01%', calmar: '4.13', sharpe: '—', winRate: '55.5%', trades: '461 legs', winYrs: '3 / 3 Cal. Yrs', img: '/backtests/singularity_oos2y.png' },
+        },
+      },
+      g8vv_fullcomp: {
+        verified: true,
+        period: '2021.11.15 – 2026.11.13 (5Y MT5 Full-Throttle Compound)',
+        engine: '14-Pair G8 Cross-Sectional Strength Snapback (Engine A) + Stat-Arb B1 (GJ/AJ) & B2 (AJ/CJ) on XM Zero ($500 start).',
+        reportUrl: '/backtests/g8vv_5y.htm',
+        quality: [
+          { k: 'History Quality', v: '99% (MT5 Native)' },
+          { k: 'Symbol Universe', v: '14 G8 Pairs Synced' },
+          { k: 'Execution Cost', v: 'XM Zero $7/lot RT' },
+          { k: 'OOS 2Y Check', v: 'PASS · 77.97% CAGR' },
+        ],
+        mandatoryParams: [
+          { k: 'Magic Base', v: '202696000' },
+          { k: 'EngA / StatB Risk', v: '5.2% / 4.6%' },
+          { k: 'House-Money Boost', v: 'ON (+2.5% → 1.45×)' },
+          { k: 'HWM DD Tiers (1/2/3)', v: '9.0% / 15.0% / 21.0%' },
+          { k: 'Pause / Flatten / CB', v: '25.0% / 27.5% / -6.5%' },
+          { k: 'Max Port Risk / Margin', v: '18.0% / 30.0%' },
+          { k: 'Max Spread (Maj / Min)', v: '2.5p / 4.5p' },
+          { k: 'Tier-1 News Filter', v: 'ON (±30m BKK CSV)' },
+        ],
+        runs: {
+          '5y':    { label: '5Y FullThrottle', window: '2021.11.15 – 2026.11.13 (5 Years)', finalBal: '$11,908.51', netProfit: '+$11,409 (+2,282%)', cagr: '88.53% / yr', pf: '1.38', maxDD: '19.94%', calmar: '3.39', sharpe: '—', winRate: '57.1%', trades: '520 trades', winYrs: '5 / 5 Years', img: '/backtests/g8vv_5y.png' },
+          'oos2y': { label: '2Y Out-of-Sample', window: '2024.11.15 – 2026.11.13 (OOS)', finalBal: '$1,583.74', netProfit: '+$1,084 (+217%)', cagr: '77.97% / yr', pf: '1.34', maxDD: '21.69%', calmar: '3.26', sharpe: '—', winRate: '57.9%', trades: '197 trades', winYrs: '2 / 2 Years', img: '/backtests/g8vv_oos2y.png' },
+          '1y':    { label: '1Y Recent', window: '2025.11.14 – 2026.11.13 (1 Year)', finalBal: '$668.86', netProfit: '+$169 (+34%)', cagr: '33.77% / yr', pf: '1.19', maxDD: '20.76%', calmar: '1.43', sharpe: '—', winRate: '58.7%', trades: '104 trades', winYrs: '1 / 1 Year', img: '/backtests/g8vv_1y.png' },
+        },
+      },
+      omega_velocity_sprint: {
+        verified: true,
+        period: '2021.11.15 – 2026.11.13 (5Y MT5 MaxSprint)',
+        engine: 'FX-VIX Regime Engine + Bilateral Stat-Arb + G8 Carry with House-Money Turbo & Weekend Shield on XM Zero ($500 start).',
+        reportUrl: '/backtests/omega_5y.htm',
+        quality: [
+          { k: 'History Quality', v: '99% (MT5 Native)' },
+          { k: 'Stress / COVID 6.7Y', v: 'PASS ($3,194 Final)' },
+          { k: 'Execution Cost', v: 'XM Zero $7/lot RT' },
+          { k: 'Weekly Win Rate', v: '61.3% Winning Weeks' },
+        ],
+        mandatoryParams: [
+          { k: 'Magic Base', v: '202721000' },
+          { k: 'Stat-Arb Risk / Max Open', v: '3.6% · Max 6' },
+          { k: 'House-Money Turbo', v: 'ON (+1.2% → 1.61×/1.85×)' },
+          { k: 'HWM DD Tiers (1/2/3)', v: '7.5% / 12.5% / 17.5%' },
+          { k: 'Hard Flatten / Daily CB', v: '25.0% / -8.0%' },
+          { k: 'Max Port Risk / Margin', v: '12.0% / 30.0%' },
+          { k: 'Weekend Flat Guard', v: 'Fri 20:00 Broker' },
+          { k: 'Max Spread (Maj / Min)', v: '3.0p / 5.5p' },
+        ],
+        runs: {
+          '5y':    { label: '5Y MaxSprint', window: '2021.11.15 – 2026.11.13 (5 Years)', finalBal: '$4,411.14', netProfit: '+$3,911 (+782%)', cagr: '54.57% / yr', pf: '1.24', maxDD: '24.88%', calmar: '2.19', sharpe: '—', winRate: '53.1%', trades: '1,537 trades', winYrs: '61.3% Win Wks', img: '/backtests/omega_5y.png' },
+          '2xsp':  { label: '5Y 2× Spread Stress', window: '2021.11.15 – 2026.11.13 (2× Spread)', finalBal: 'Verified Stress', netProfit: '2× Spread Curve', cagr: 'Stress Checked', pf: '—', maxDD: '< 28%', calmar: '—', sharpe: '—', winRate: '—', trades: 'MT5 Stress', winYrs: 'PASS', img: '/backtests/omega_2xsp.png' },
+          'oos2y': { label: '2Y Out-of-Sample', window: '2024.11.15 – 2026.11.13 (OOS)', finalBal: '$950.45', netProfit: '+$450 (+90%)', cagr: '37.87% / yr', pf: '1.20', maxDD: '29.05%', calmar: '1.30', sharpe: '—', winRate: '53.3%', trades: '565 trades', winYrs: '55.2% Win Wks', img: '/backtests/omega_oos2y.png' },
+        },
+      },
+      apex_usdjpy_h4: {
+        verified: true,
+        period: '2021.12.16 – 2026.11.13 (5Y MT5 Every-Tick · 100% Quality)',
+        engine: 'USDJPY H4 Donchian(12) Trend Breakout + D1 EMA(20/50) Macro Bias + Risk-Free Winner Pyramid (2 Legs) on XM Zero.',
+        reportUrl: '/backtests/apextrend_5y.htm',
+        quality: [
+          { k: 'History Quality', v: '100% (MT5 Native)' },
+          { k: 'Tick Model', v: 'Every Tick (XM Zero)' },
+          { k: 'Execution Cost', v: 'XM Zero $7/lot RT' },
+          { k: '2× Spread Stress', v: 'PASS (+118% / 1.21 PF)' },
+        ],
+        mandatoryParams: [
+          { k: 'Magic Number', v: '202670001' },
+          { k: 'Risk / Max Pyramid', v: '4.5% · Max 2 Legs' },
+          { k: 'Donchian / ATR / SL', v: '12 / 14 / 2.3× ATR' },
+          { k: 'Chandelier Trail', v: '2.0× ATR' },
+          { k: 'D1 Trend Filter', v: 'EMA 20 / 50' },
+          { k: 'HWM DD Tiers (1/2/3)', v: '10% / 15% / 20%' },
+          { k: 'Pause DD / Daily CB', v: '28.0% / -5.0%' },
+          { k: 'Max Spread / News', v: '3.0p · ±45m BKK' },
+        ],
+        runs: {
+          '5y':    { label: '5Y Calmar XMZ', window: '2021.12.16 – 2026.11.13 (100% Q)', finalBal: '$3,361.17', netProfit: '+$2,861 (+572%)', cagr: '47.41% / yr', pf: '1.35', maxDD: '29.02%', calmar: '1.63', sharpe: '1.75', winRate: '46.4%', trades: '345 trades', winYrs: 'IS+OOS Pass', img: '/backtests/apextrend_5y.png' },
+          '2xsp':  { label: '5Y 2× Spread Stress', window: '2021.12.16 – 2026.11.13 (2× Spread)', finalBal: '$1,090.69', netProfit: '+$591 (+118%)', cagr: '17.22% / yr', pf: '1.21', maxDD: '30.26%', calmar: '0.57', sharpe: '0.93', winRate: '41.4%', trades: '319 trades', winYrs: 'Stress Pass', img: '/backtests/apextrend_2xsp.png' },
+          'oos2y': { label: '2Y Out-of-Sample', window: '2024.11.15 – 2026.11.13 (OOS)', finalBal: '$531.84', netProfit: '+$32 (+6.4%)', cagr: '3.13% / yr', pf: '1.05', maxDD: '27.57%', calmar: '0.11', sharpe: '0.19', winRate: '39.7%', trades: '136 trades', winYrs: 'Positive OOS', img: '/backtests/apextrend_oos2y.png' },
+        },
+      },
+      kinetic_apex_ms: {
+        verified: true,
+        period: '2021.11.15 – 2026.11.13 (5Y MT5 Every-Tick · 99% Quality)',
+        engine: '8-Slot Recursive Kalman Filter Ammo Factory + FX-VIX Carry-Crisis Escalator across 14 G8 pairs (H1/H4-H8) on XM Zero.',
+        reportUrl: '/backtests/kinetic_5y.htm',
+        quality: [
+          { k: 'History Quality', v: '99% (MT5 Native)' },
+          { k: 'Tick Model', v: 'Every Tick (1.21M)' },
+          { k: 'Execution Cost', v: 'XM Zero $7/lot RT' },
+          { k: '2× Spread Stress', v: 'PASS (+368% / 1.24 PF)' },
+        ],
+        mandatoryParams: [
+          { k: 'Magic Base', v: '202711000' },
+          { k: 'Kalman / Carry Risk', v: '3.7%–4.6% / 4.0%' },
+          { k: 'House-Money Boost', v: 'ON (+1.5% → 1.55×/2.0×)' },
+          { k: 'HWM DD Tiers (1-4)', v: '10 / 14.5 / 18.5 / 22%' },
+          { k: 'Kill-Switch / Daily CB', v: '24.5% / -9.0%' },
+          { k: 'Max Port Risk / Margin', v: '28.0% / 42.0%' },
+          { k: 'Max Spread (Maj / Cross)', v: '2.2p / 3.8p' },
+          { k: 'Positive Swap Earned', v: '+$120.10 (5Y)' },
+        ],
+        runs: {
+          '5y':    { label: '5Y Every-Tick', window: '2021.11.15 – 2026.11.13 (1.21M Ticks)', finalBal: '$3,024.05', netProfit: '+$2,524 (+505%)', cagr: '43.33% / yr', pf: '1.31 (Port)', maxDD: '23.00%', calmar: '1.47', sharpe: '—', winRate: '59.8%', trades: '1,713 legs', winYrs: '4 / 5 Years', img: '/backtests/kinetic_5y.png' },
+          '2xsp':  { label: '5Y 2× Spread Stress', window: '2021.11.15 – 2026.11.13 (2× Spread)', finalBal: '$2,341.86', netProfit: '+$1,842 (+368%)', cagr: '36.18% / yr', pf: '1.24 (Port)', maxDD: '23.28%', calmar: '1.21', sharpe: '—', winRate: '58.4%', trades: '1,716 legs', winYrs: '3 / 5 Years', img: '/backtests/kinetic_2xsp.png' },
+          'oos2y': { label: '2Y Out-of-Sample', window: '2024.11.15 – 2026.11.13 (OOS)', finalBal: '$1,153.01', netProfit: '+$653 (+131%)', cagr: '51.86% / yr', pf: '1.22 (Port)', maxDD: '25.61%', calmar: '1.73', sharpe: '—', winRate: '59.6%', trades: '715 legs', winYrs: '3 / 3 Cal. Yrs', img: '/backtests/kinetic_oos2y.png' },
+        },
+      },
+      pulse_usdjpy_m15: {
+        verified: true,
+        period: '2021.11.15 – 2026.11.13 (5Y MT5 Every-Tick · 100% Quality)',
+        engine: 'Dual-Alpha H4 Donchian Trend Burst Sniper (2 Legs) + M15 Liquid Snapback on USDJPY (XM Zero 1:500).',
+        reportUrl: '/backtests/pulsesniper_5y.htm',
+        quality: [
+          { k: 'History Quality', v: '100% (MT5 Native)' },
+          { k: 'Tick Model', v: 'Every Tick (7.25M)' },
+          { k: 'Execution Cost', v: 'XM Zero $7/lot RT' },
+          { k: '2× Spread Stress', v: 'PASS ($1,255 / 1.27 PF)' },
+        ],
+        mandatoryParams: [
+          { k: 'Magic Base', v: '202690100' },
+          { k: 'Trend Risk / Max Legs', v: '4.5% · Max 2 Legs' },
+          { k: 'H4 Donchian / SL / Trail', v: '12 / 2.0× / 2.2× ATR' },
+          { k: 'D1 Macro Filter', v: 'EMA 20 / 50' },
+          { k: 'Hard Pause DD / Daily CB', v: '28.0% / -6.0%' },
+          { k: 'Max Spread', v: '3.0 pips' },
+          { k: 'Friday Cutoff', v: '18:00 Broker' },
+          { k: 'Tier-1 News Filter', v: 'ON (±30m BKK CSV)' },
+        ],
+        runs: {
+          '5y':    { label: '5Y Every-Tick', window: '2021.11.15 – 2026.11.13 (7.25M Ticks)', finalBal: '$1,702.62', netProfit: '+$1,203 (+241%)', cagr: '27.77% / yr', pf: '1.37', maxDD: '24.70%', calmar: '1.12', sharpe: '—', winRate: '45.1%', trades: '273 trades', winYrs: '100% Tick Q', img: '/backtests/pulsesniper_5y.png' },
+          '2xsp':  { label: '5Y 2× Spread Stress', window: '2021.11.15 – 2026.11.13 (2× Spread)', finalBal: '$1,255.41', netProfit: '+$755 (+151%)', cagr: '20.22% / yr', pf: '1.27', maxDD: '26.01%', calmar: '0.78', sharpe: '—', winRate: '41.3%', trades: '271 trades', winYrs: 'Stress Pass', img: '/backtests/pulsesniper_2xsp.png' },
+          'oos2y': { label: '2Y Out-of-Sample', window: '2024.11.15 – 2026.11.13 (OOS)', finalBal: '$493.48', netProfit: '-$6.52 (-1.3%)', cagr: '-0.65% / yr', pf: '0.98', maxDD: '22.95%', calmar: '0.00', sharpe: '—', winRate: '38.9%', trades: '90 trades', winYrs: 'Flat OOS', img: '/backtests/pulsesniper_oos2y.png' },
+        },
+      },
+      hv_usdjpy_h4: {
+        verified: true,
+        period: '2021.11.15 – 2026.11.13 (5Y MT5 Every-Tick · 100% Quality)',
+        engine: 'HyperVelocity Engine 0 — USDJPY H4 Donchian Breakout + House-Money Pyramiding & Shared GV HWM-Ratchet DD Guard.',
+        reportUrl: '/backtests/hv_uj_5y.htm',
+        quality: [
+          { k: 'History Quality', v: '100% (MT5 Native)' },
+          { k: 'Tick Model', v: 'Every Tick (17.97M)' },
+          { k: 'Execution Cost', v: 'XM Zero $7/lot RT' },
+          { k: '2× Spread Stress', v: 'PASS ($1,101 / 1.25 PF)' },
+        ],
+        mandatoryParams: [
+          { k: 'Magic Number', v: '202680001' },
+          { k: 'Engine Mode', v: '0 (DONCHIAN_PYR)' },
+          { k: 'Risk / Max Legs', v: '4.5% · Max 2 Legs' },
+          { k: 'SL / Trail / Donchian', v: '2.3× / 2.3× ATR · 12' },
+          { k: 'HWM DD Tiers (1/2/3)', v: '8% / 15% / 22%' },
+          { k: 'Hard Pause / Daily CB', v: '27.0% / -5.0%' },
+          { k: 'Max Spread', v: '3.5 pips' },
+          { k: 'Tier-1 News Filter', v: 'ON (±30m BKK CSV)' },
+        ],
+        runs: {
+          '5y':    { label: '5Y Every-Tick', window: '2021.11.15 – 2026.11.13 (17.97M Ticks)', finalBal: '$1,411.31', netProfit: '+$911 (+182%)', cagr: '23.06% / yr', pf: '1.29', maxDD: '27.48%', calmar: '0.84', sharpe: '—', winRate: '41.9%', trades: '296 trades', winYrs: '100% Tick Q', img: '/backtests/hv_uj_5y.png' },
+          '2xsp':  { label: '5Y 2× Spread Stress', window: '2021.11.15 – 2026.11.13 (2× Spread)', finalBal: '$1,100.82', netProfit: '+$601 (+120%)', cagr: '17.10% / yr', pf: '1.25', maxDD: '27.26%', calmar: '0.63', sharpe: '—', winRate: '39.9%', trades: '278 trades', winYrs: 'Stress Pass', img: '/backtests/hv_uj_2xsp.png' },
+          'oos2y': { label: '2Y Out-of-Sample', window: '2024.11.15 – 2026.11.13 (OOS)', finalBal: '$497.27', netProfit: '-$2.73 (-0.5%)', cagr: '-0.27% / yr', pf: '0.99', maxDD: '25.34%', calmar: '0.00', sharpe: '—', winRate: '38.5%', trades: '109 trades', winYrs: 'Flat OOS', img: '/backtests/hv_uj_oos2y.png' },
+        },
+      },
+    };
+
+    // Real Tier-1 News Feed (seeded from MQL4\Files\news_events.csv + live EA news_text)
+    const NEWS_EVENTS = [
+      { timeBkk: '2026-12-31 02:00', tsBkk: new Date('2026-12-31T02:00:00+07:00').getTime(), ccy: 'USD', impact: 'HIGH', title: 'FOMC Meeting Minutes', guard: '±30m Pause' },
+      { timeBkk: '2027-01-01 00:00', tsBkk: new Date('2027-01-01T00:00:00+07:00').getTime(), ccy: 'ALL', impact: 'MILESTONE', title: '2027 Performance Tracking Auto-Starts', guard: 'Anchor' },
+    ];
+
+    // 2-Ring Balanced Non-Overlapping Elliptical Orbits for ALL 14 Pairs around bigger Sun (center 380, 220)
+    // Inner Ring: 7 pairs (CW) | Outer Ring: 7 pairs (CCW, half-sector offset so zero collisions!)
+    const ORBIT_BODIES = Array.from({ length: 14 }, (_, i) => {
+      const isOuter = i >= 7;
+      const idxInRing = i % 7;
+      const ang0 = (idxInRing * (Math.PI * 2)) / 7 + (isOuter ? Math.PI / 7 : 0);
+      const rxBase = isOuter ? 284 : 196;
+      const ryBase = isOuter ? 168 : 128;
+      return {
+        isOuter,
+        dir: isOuter ? -1 : 1,
+        rxBase,
+        ryBase,
+        x: 380 + Math.cos(ang0) * rxBase,
+        y: 220 + Math.sin(ang0) * ryBase,
+        vx: (Math.random() - 0.5) * 0.6,
+        vy: (Math.random() - 0.5) * 0.6,
+        speed: isOuter ? (0.42 + Math.random() * 0.24) : (0.50 + Math.random() * 0.28),
+        wobbleFreq: 0.012 + Math.random() * 0.01,
+        phase: Math.random() * Math.PI * 2,
+        t: Math.random() * 200,
+      };
+    });
+    const ACTIVE_SPARKS = [];
+    const PAIR_SPARK_COOLDOWN = {};
+    const SOLAR_POINTER = { active: false, x: 380, y: 220 };
+    let globalOrbitAngle = 0;
+
+    function nudgePairNode(idx) {
+      const b = ORBIT_BODIES[idx];
+      if (!b) return;
+      const a = Math.random() * Math.PI * 2;
+      b.vx += Math.cos(a) * 5.2;
+      b.vy += Math.sin(a) * 4.2;
+    }
+
+    function spawnElectricSpark(x1, y1, x2, y2) {
+      const mx = (x1 + x2) / 2;
+      const my = (y1 + y2) / 2;
+      // 2 tiny crackling mini-arcs right at the exact contact point (12-18px max)
+      const bolts = Array.from({ length: 2 }, () => {
+        const baseAng = Math.random() * Math.PI * 2;
+        const pts = [];
+        let px = mx, py = my;
+        pts.push(`${px.toFixed(1)},${py.toFixed(1)}`);
+        for (let s = 1; s <= 3; s++) {
+          const stepLen = 4 + Math.random() * 4;
+          const a = baseAng + (Math.random() - 0.5) * 1.1;
+          px += Math.cos(a) * stepLen;
+          py += Math.sin(a) * stepLen;
+          pts.push(`${px.toFixed(1)},${py.toFixed(1)}`);
+        }
+        return pts.join(' ');
+      });
+      const particles = Array.from({ length: 4 }, () => {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 1.0 + Math.random() * 1.5;
+        return { x: mx, y: my, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd };
+      });
+      ACTIVE_SPARKS.push({ bolts, mx, my, particles, life: 1.0 });
+      if (ACTIVE_SPARKS.length > 8) ACTIVE_SPARKS.shift();
+    }
+
+    const FALLBACK = {
+      portfolio_online: true,
+      server_time_bkk: '2026-12-29 19:48:00',
+      account: { account_number: 2631655, server: 'XMGlobal-Real 10', currency: 'USD', leverage: 500, balance: 10.08, equity: 21.22, profit: 11.14, margin_level: 120 },
+      summary: { today_realized_pl: 0.0, realized_2027_pl: 0.0, floating_pl: 11.14, open_count: 4, live_ea_count: 5, total_ea_count: 8, hwm_equity: 513.40, worst_dd_pct: 16.53, next_news: 'USD FOMC Meeting Minutes @ 2026.12.31 02:00 BKK' },
+      g8_matrix: { is_live: true, g8_dispersion: 0.21, synced_pairs: 14, total_pairs: 14, g8_scores: { AUD: 0.40, USD: 0.22, GBP: 0.14, CAD: 0.09, CHF: 0.01, NZD: -0.05, JPY: -0.18, EUR: -0.29 } },
+      scanning_radar: [
+        { symbol: 'EURUSD.', bid: 1.06659, spread_pips: 0.3, digits: 5, live_eas: 5 },
+        { symbol: 'USDJPY.', bid: 162.680, spread_pips: 0.2, digits: 3, live_eas: 6 },
+        { symbol: 'AUDJPY.', bid: 105.681, spread_pips: 2.0, digits: 3, live_eas: 5 },
+        { symbol: 'GBPJPY.', bid: 207.770, spread_pips: 1.1, digits: 3, live_eas: 5 },
+        { symbol: 'AUDUSD.', bid: 0.64895, spread_pips: 0.9, digits: 5, live_eas: 5 },
+        { symbol: 'USDCAD.', bid: 1.43672, spread_pips: 1.4, digits: 5, live_eas: 5 },
+        { symbol: 'GBPUSD.', bid: 1.27582, spread_pips: 0.9, digits: 5, live_eas: 5 },
+      ],
+      open_orders: [],
+      eas: [
+        { id: 'chronos_apex_ft', slot: 1, short_name: 'ChronosApex FT', name: 'Chronos Apex Flagship', preset: 'ChronosApex_Flagship_FullThrottle.set', pair: 'MULTI-14 (EURUSD.)', timeframe: 'H1', primary_magic: 202701000, recommended: true, is_live: true, status: 'READY / MONITORING', trend_text: 'V1:-0.7 V3:-0.5 V4:-0.8 V5:+1.9', open_count: 0, floating_pl: 0, daily_pl_pct: 0, max_dd_pct: 0, max_dd_limit_pct: 28, spread_pips: 0.3, max_spread_pips: 3.0, news_text: 'USD FOMC Minutes', stats: { net_pl: 0, net_pl_2027: 0, win_rate: 0, trades: 0 } },
+        { id: 'apex_singularity_mv', slot: 2, short_name: 'ApexSingularity', name: 'Apex Singularity MaxVelocity', preset: 'ApexSingularity_MaxVelocity_Flagship.set', pair: 'MULTI-14 (EURUSD.)', timeframe: 'H3-H8', primary_magic: 202731000, recommended: true, is_live: true, status: 'READY / MONITORING', trend_text: 'V1:+1.1 V2:+1.4 V8:+2.1 BF:+1.1', open_count: 0, floating_pl: 0, daily_pl_pct: 0, max_dd_pct: 0, max_dd_limit_pct: 28, spread_pips: 0.3, max_spread_pips: 3.0, news_text: 'USD FOMC Minutes', stats: { net_pl: 0, net_pl_2027: 0, win_rate: 0, trades: 0 } },
+        { id: 'g8vv_fullcomp', slot: 3, short_name: 'G8VV FullComp', name: 'G8 Velocity Vault FullComp', preset: 'G8VV_FullThrottle_Compound.set', pair: 'MULTI-14 (EURUSD.)', timeframe: 'H4', primary_magic: 202696000, recommended: true, is_live: true, status: 'READY / MONITORING', trend_text: 'AUD(+0.4) vs EUR(-0.3) · 14/14', open_count: 0, floating_pl: 0, daily_pl_pct: 0, max_dd_pct: 0, max_dd_limit_pct: 25, spread_pips: 0.4, max_spread_pips: 2.5, news_text: 'USD FOMC Minutes', stats: { net_pl: 0, net_pl_2027: 0, win_rate: 0, trades: 0 } },
+        { id: 'omega_velocity_sprint', slot: 4, short_name: 'OmegaVelocity', name: 'Omega Velocity Sprint', preset: 'OmegaVelocity_Sprint.set', pair: 'MULTI-14 (EURUSD.)', timeframe: 'H1', primary_magic: 202721000, recommended: true, is_live: true, status: 'IN POSITION', trend_text: 'CALM CARRY · FX-VIX 1.096', open_count: 2, floating_pl: 4.79, daily_pl_pct: 0.9, max_dd_pct: 0.05, max_dd_limit_pct: 25, spread_pips: 0.4, max_spread_pips: 3.0, news_text: 'USD FOMC Minutes', stats: { net_pl: 0, net_pl_2027: 0, win_rate: 0, trades: 0 } },
+        { id: 'apex_usdjpy_h4', slot: 5, short_name: 'ApexTrendBO', name: 'Apex Trend Breakout', preset: 'ApexTrendBO_USDJPY_H4_Calmar.set', pair: 'USDJPY.', timeframe: 'H4', primary_magic: 202670001, recommended: true, is_live: true, status: 'READY / MONITORING', trend_text: 'BULLISH (2/2) · ADX 19.5', open_count: 0, floating_pl: 0, daily_pl_pct: 0, max_dd_pct: 1.7, max_dd_limit_pct: 28, spread_pips: 0.2, max_spread_pips: 3.0, news_text: 'USD FOMC Minutes', stats: { net_pl: 0, net_pl_2027: 0, win_rate: 0, trades: 0 } },
+        { id: 'kinetic_apex_ms', slot: 6, short_name: 'KineticApex MS', name: 'Kinetic Apex MaxSprint', preset: 'KineticApex_MaxSprint_Flagship.set', pair: 'MULTI-14 (EURUSD.)', timeframe: 'H1/H4', primary_magic: 202711000, recommended: true, is_live: true, status: 'IN POSITION', trend_text: 'VIX 1.38 (NEUTRAL) · K1..K8', open_count: 2, floating_pl: 6.35, daily_pl_pct: 1.2, max_dd_pct: 0.17, max_dd_limit_pct: 24.5, spread_pips: 0.2, max_spread_pips: 2.2, news_text: 'USD FOMC Minutes', stats: { net_pl: 0, net_pl_2027: 0, win_rate: 0, trades: 0 } },
+        { id: 'pulse_usdjpy_m15', slot: 7, short_name: 'PulseSniper UJ', name: 'Pulse Sniper USDJPY', preset: 'PulseSniper_USDJPY_M15_Sprint.set', pair: 'USDJPY.', timeframe: 'M15+H4', primary_magic: 202690100, recommended: true, is_live: false, status: 'READY / MONITORING', trend_text: 'D1 BULL · H4 ADX 22.4', open_count: 0, floating_pl: 0, daily_pl_pct: 0, max_dd_pct: 0, max_dd_limit_pct: 28, spread_pips: 0.4, max_spread_pips: 3.0, news_text: 'USD FOMC Minutes', stats: { net_pl: 0, net_pl_2027: 0, win_rate: 0, trades: 0 } },
+        { id: 'hv_usdjpy_h4', slot: 8, short_name: 'HV Donchian UJ', name: 'HyperVelocity Donchian', preset: 'HV_USDJPY_H4_Donchian.set', pair: 'USDJPY.', timeframe: 'H4', primary_magic: 202680001, recommended: false, is_live: true, status: 'PAUSED: HWM DD >= 27.0%', trend_text: 'D1 BULL · ATR 25.1p', open_count: 0, floating_pl: 0, daily_pl_pct: -5.46, max_dd_pct: 16.53, max_dd_limit_pct: 27, spread_pips: 0.4, max_spread_pips: 3.5, news_text: 'USD FOMC Minutes', stats: { net_pl: 0, net_pl_2027: 0, win_rate: 0, trades: 0 } },
+      ],
+    };
+
+    const fmtMoney = (v) => `${(v || 0) >= 0 ? '+' : '-'}$${Math.abs(v || 0).toFixed(2)}`;
+    const fmtUSD = (v) => `$${Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+    function countdownStr(targetMs) {
+      const diff = Math.max(0, Math.floor((targetMs - Date.now()) / 1000));
+      if (diff <= 0) return 'NOW';
+      const d = Math.floor(diff / 86400);
+      const h = Math.floor((diff % 86400) / 3600);
+      const m = Math.floor((diff % 3600) / 60);
+      return d > 0 ? `in ${d}d ${h}h ${m}m` : `in ${h}h ${m}m`;
+    }
+
+    function miniSpark(color, pts) {
+      const lastY = pts.split(' ').pop().split(',')[1];
+      return `<svg viewBox="0 0 88 20" class="w-20 h-5 overflow-visible shrink-0"><polyline fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="${pts}"/><circle cx="86" cy="${lastY}" r="2.2" fill="${color}"/></svg>`;
+    }
+
+    function flankCard(side, title, val, badge, badgeCls, sub, color, pts, isDark, valCls = 'text-white') {
+      const cls = isDark ? (side === 'left' ? 'mid-card-l' : 'mid-card-r') : (side === 'left' ? 'sky-card-l' : 'sky-card-r');
+      return `
+        <div class="${cls} rounded-xl px-3 py-2 flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-1.5">
+            <span class="text-[9.5px] font-mono uppercase tracking-[0.12em] ${isDark ? 'text-sky-300/80' : 'text-slate-500'}">${title}</span>
+            <span class="rounded px-1.5 py-0.5 text-[9.5px] font-mono font-bold ${badgeCls}">${badge}</span>
+          </div>
+          <div class="flex items-end justify-between gap-2 mt-1">
+            <div class="min-w-0">
+              <div class="font-display text-xl font-extrabold font-mono tabular leading-tight ${valCls}">${val}</div>
+              <div class="text-[10px] font-mono truncate mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}">${sub}</div>
+            </div>
+            ${miniSpark(color, pts)}
+          </div>
+        </div>`;
+    }
+
+    // ==================== ONE-PAGE SOLAR OVERVIEW ====================
+    function renderSolarOverview(d) {
+      const acc = d.account;
+      const sum = d.summary;
+      const isDark = mode === 'midnight';
+      const flPct = acc.balance > 0 ? (acc.profit / acc.balance) * 100 : 0;
+      const g8 = d.g8_matrix;
+      const g8Sorted = g8 ? Object.entries(g8.g8_scores || {}).sort((a, b) => b[1] - a[1]) : [];
+      const topCcy = g8Sorted[0] ? `${g8Sorted[0][0]} +${g8Sorted[0][1].toFixed(2)}` : 'AUD';
+      const botCcy = g8Sorted[g8Sorted.length - 1] ? `${g8Sorted[g8Sorted.length - 1][0]} ${g8Sorted[g8Sorted.length - 1][1].toFixed(2)}` : 'EUR';
+      const pairs = d.scanning_radar.slice(0, 14);
+
+      let rays = '';
+      for (let i = 0; i < 40; i++) {
+        const ang = (i * 9) * Math.PI / 180;
+        const r1 = i % 2 === 0 ? 126 : 132;
+        const r2 = i % 4 === 0 ? 164 : (i % 2 === 0 ? 150 : 142);
+        rays += `<line x1="${(380 + Math.cos(ang)*r1).toFixed(1)}" y1="${(220 + Math.sin(ang)*r1).toFixed(1)}" x2="${(380 + Math.cos(ang)*r2).toFixed(1)}" y2="${(220 + Math.sin(ang)*r2).toFixed(1)}" stroke="${i % 2 === 0 ? '#FBBF24' : '#38BDF8'}" stroke-width="${i % 4 === 0 ? '2' : '1.1'}" opacity="${i % 2 === 0 ? '0.88' : '0.45'}"/>`;
+      }
+
+      const eaPerf = d.eas.map(ea => {
+        const realized = eqRange === '2027' ? (ea.stats?.net_pl_2027 ?? 0) : (ea.stats?.net_pl ?? 0);
+        return { id: ea.id, slot: ea.slot, name: ea.short_name, total: realized + (ea.floating_pl || 0), live: ea.is_live, open: ea.open_count };
+      });
+      const totalGain = eaPerf.filter(x => x.total > 0).reduce((s, x) => s + x.total, 0);
+      const totalLoss = eaPerf.filter(x => x.total < 0).reduce((s, x) => s + x.total, 0);
+      const maxAbs = Math.max(1, ...eaPerf.map(x => Math.abs(x.total)));
+
+      return `
+      <div class="${isDark ? 'mode-midnight' : 'mode-sky'} w-full lg:h-[calc(100vh-44px)] lg:overflow-hidden flex flex-col px-5 py-3.5 gap-3.5">
+
+        <!-- TOP HALF (~58%): 4-LEFT FLANK + RADIANT NCDP SUN (FULL PROPORTION) + 4-RIGHT FLANK -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch lg:flex-[1.28] min-h-0">
+          <!-- Left 4 Flank Cards (Pure Portfolio Money: Equity, Balance, Floating, 2027 Realized) -->
+          <div class="lg:col-span-3 grid grid-cols-2 lg:grid-cols-1 gap-2.5">
+            ${flankCard('left', 'Live Equity', fmtUSD(acc.equity), `${flPct >= 0 ? '▲' : '▼'} ${Math.abs(flPct).toFixed(1)}%`, flPct >= 0 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400', `HWM ${fmtUSD(sum.hwm_equity)}`, '#38BDF8', '0,16 18,14 36,14 54,9 72,7 86,3', isDark)}
+            ${flankCard('left', 'Account Balance', fmtUSD(acc.balance), `1:${acc.leverage}`, 'bg-sky-500/20 text-sky-400', `${acc.currency} · ${acc.server}`, '#0EA5E9', '0,14 22,14 44,12 66,12 86,8', isDark)}
+            ${flankCard('left', 'Floating P/L', fmtMoney(acc.profit), `${sum.open_count} OPEN`, acc.profit >= 0 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400', `Today <span class="${sum.today_realized_pl > 0 ? 'text-emerald-400 font-bold' : (sum.today_realized_pl < 0 ? 'text-rose-400 font-bold' : '')}">${fmtMoney(sum.today_realized_pl)}</span>`, acc.profit >= 0 ? '#10B981' : '#F43F5E', '0,15 20,17 42,10 64,12 86,4', isDark, acc.profit > 0 ? 'text-emerald-400' : (acc.profit < 0 ? 'text-rose-400' : 'text-white'))}
+            ${flankCard('left', '2027 Realized P/L', fmtMoney(sum.realized_2027_pl), 'JAN 1+', 'bg-amber-500/20 text-amber-400', '2027 Journey Armed', sum.realized_2027_pl > 0 ? '#10B981' : (sum.realized_2027_pl < 0 ? '#F43F5E' : '#FBBF24'), '0,17 22,15 44,13 66,9 86,5', isDark, sum.realized_2027_pl > 0 ? 'text-emerald-400' : (sum.realized_2027_pl < 0 ? 'text-rose-400' : 'text-white'))}
+          </div>
+
+          <!-- Centerpiece: BIGGER NCDP RADIANT SUN + ALL 14 ORBITING PAIRS WITH LIVE EA SCANS -->
+          <div class="lg:col-span-6 flex flex-col items-center justify-between min-h-0">
+            <div class="inline-flex items-center gap-2 rounded-full px-3.5 py-0.5 text-[10px] font-mono uppercase tracking-[0.18em] ${isDark ? 'bg-sky-400/10 border border-sky-400/30 text-sky-300' : 'bg-white/85 border border-sky-300 text-sky-800'}">
+              <span class="live-dot"></span>
+              NCDP SOLAR ENGINE · ${acc.server} · ${d.eas.length} AGENTS · ${pairs.length} PAIRS
+            </div>
+
+            <div class="relative flex-1 w-full flex items-center justify-center min-h-[340px] min-w-0">
+              <svg id="ncdp-sun-svg" viewBox="0 0 760 440" class="w-full h-full max-h-[510px] overflow-visible" preserveAspectRatio="xMidYMid meet">
+                <defs>
+                  <radialGradient id="solarCorona" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%"   stop-color="#FEF08A" stop-opacity="0.58"/>
+                    <stop offset="32%"  stop-color="#F59E0B" stop-opacity="0.34"/>
+                    <stop offset="62%"  stop-color="#0EA5E9" stop-opacity="0.16"/>
+                    <stop offset="100%" stop-color="#0EA5E9" stop-opacity="0"/>
+                  </radialGradient>
+                  <radialGradient id="sunSphere" cx="42%" cy="38%" r="58%">
+                    <stop offset="0%"   stop-color="#FFFBEB" stop-opacity="0.72"/>
+                    <stop offset="38%"  stop-color="#FDE047" stop-opacity="0.56"/>
+                    <stop offset="74%"  stop-color="#F59E0B" stop-opacity="0.46"/>
+                    <stop offset="100%" stop-color="#D97706" stop-opacity="0.32"/>
+                  </radialGradient>
+                </defs>
+
+                <!-- Bigger Atmospheric Corona + Dual Planetary Track Guides -->
+                <circle cx="380" cy="220" r="230" fill="url(#solarCorona)" class="sun-corona"/>
+                <ellipse cx="380" cy="220" rx="314" ry="186" fill="none" stroke="#38BDF8" stroke-width="1" stroke-dasharray="4 8" opacity="0.32"/>
+                <ellipse cx="380" cy="220" rx="212" ry="138" fill="none" stroke="#7DD3FC" stroke-width="1.1" stroke-dasharray="26 14" opacity="0.42"/>
+                <circle cx="380" cy="220" r="196" fill="none" stroke="#38BDF8" stroke-width="1.1" stroke-dasharray="6 10" opacity="0.40" class="sun-cw"/>
+                <circle cx="380" cy="220" r="172" fill="none" stroke="#7DD3FC" stroke-width="1.5" stroke-dasharray="46 16 14 16" opacity="0.58" class="sun-ccw"/>
+                <circle cx="380" cy="220" r="154" fill="none" stroke="#FBBF24" stroke-width="1.5" stroke-dasharray="22 12" opacity="0.62" class="sun-fast"/>
+                <g class="sun-cw" opacity="0.78">${rays}</g>
+
+                <!-- Semi-Transparent Holographic Solar Core (r=114) -->
+                <ellipse cx="380" cy="220" rx="112" ry="44" fill="none" stroke="#FEF08A" stroke-width="0.9" opacity="0.34"/>
+                <ellipse cx="380" cy="220" rx="44" ry="112" fill="none" stroke="#FEF08A" stroke-width="0.9" opacity="0.34"/>
+                <circle cx="380" cy="220" r="114" fill="url(#sunSphere)" class="sun-core"/>
+                <circle cx="380" cy="220" r="121" fill="none" stroke="#FEF08A" stroke-width="1.5" opacity="0.55"/>
+                <text x="380" y="206" text-anchor="middle" fill="${isDark ? '#FFFBEB' : '#451A03'}" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="36" letter-spacing="6" opacity="0.95">NCDP</text>
+                <text x="380" y="230" text-anchor="middle" fill="${isDark ? '#FEF08A' : '#78350F'}" font-family="JetBrains Mono, monospace" font-weight="700" font-size="12" letter-spacing="2" opacity="0.9">AI SOLAR CORE</text>
+                <text x="380" y="250" text-anchor="middle" fill="${isDark ? '#FDE68A' : '#92400E'}" font-family="JetBrains Mono, monospace" font-weight="700" font-size="10.5" opacity="0.88">${sum.live_ea_count}/${sum.total_ea_count} EAs LIVE · ${pairs.length} PAIRS</text>
+
+                <!-- ALL 14 Orbiting Pair Nodes + Interactive Electric Spark Layer -->
+                <g id="orbit-layer">
+                  ${pairs.map((p, idx) => {
+                    const eaCnt = (p.eas && p.eas.length) ? p.eas.length : (p.live_eas || 5);
+                    const hasOpen = (p.open_orders || 0) > 0;
+                    const maxSp = 3.0;
+                    const overSpread = p.spread_pips != null && p.spread_pips > maxSp;
+                    const boxFill = overSpread
+                      ? 'rgba(136, 19, 55, 0.88)'
+                      : 'rgba(6, 20, 40, 0.84)';
+                    const boxStroke = overSpread
+                      ? '#FB7185'
+                      : (hasOpen ? '#34D399' : 'rgba(56, 189, 248, 0.45)');
+                    const spFill = overSpread ? '#FDA4AF' : '#FDE047';
+                    return `
+                    <path id="orbit-arc-${idx}" d="M380,220 Q380,220 380,220" fill="none" stroke="${overSpread ? '#FB7185' : '#38BDF8'}" stroke-width="1.2" opacity="0.52" class="flare-arc"/>
+                    <g id="orbit-node-${idx}" onclick="nudgePairNode(${idx})" style="cursor:pointer">
+                      <rect x="-42" y="-20" width="84" height="36" rx="8" fill="${boxFill}" stroke="${boxStroke}" stroke-width="${overSpread || hasOpen ? '1.6' : '1'}"/>
+                      <circle id="orbit-glow-${idx}" cx="0" cy="-20" r="5" fill="${overSpread ? '#F43F5E' : '#38BDF8'}" opacity="0.32"/>
+                      <circle id="orbit-dot-${idx}"  cx="0" cy="-20" r="3" fill="${overSpread ? '#FB7185' : '#7DD3FC'}"/>
+                      <text x="0" y="-5" text-anchor="middle" fill="${overSpread ? '#FFE4E6' : '#F0F9FF'}" font-family="JetBrains Mono, monospace" font-weight="700" font-size="10.5">${p.symbol}</text>
+                      <text x="0" y="9" text-anchor="middle" fill="${spFill}" font-family="JetBrains Mono, monospace" font-weight="${overSpread ? '700' : '600'}" font-size="8.5">${p.spread_pips != null ? (overSpread ? '⚠ ' : '') + p.spread_pips.toFixed(1)+'p' : '—'} · ${eaCnt}EA${hasOpen ? ' ●' : ''}</text>
+                    </g>`;
+                  }).join('')}
+                </g>
+                <g id="spark-layer" pointer-events="none"></g>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Right Flank: Active EA Fleet + Live Market Open + Resized Scan Feed + Clean 2-Field Subscribe -->
+          <div class="lg:col-span-3 flex flex-col gap-2 min-h-0">
+            ${(() => {
+              const sess = getMarketSessionBkk();
+              return `
+              <div class="${isDark ? 'mid-card-r' : 'sky-card-r'} rounded-xl px-3 py-2 shrink-0">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[9.5px] font-mono uppercase tracking-[0.12em] ${isDark ? 'text-sky-300/80' : 'text-slate-500'}">Active EA Fleet · Market</span>
+                  <span class="rounded px-1.5 py-0.5 text-[9.5px] font-mono font-bold ${sess.isOpen ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}">${sess.badge}</span>
+                </div>
+                <div class="flex items-end justify-between gap-2 mt-1">
+                  <div>
+                    <div class="font-display text-xl font-extrabold font-mono tabular leading-tight ${isDark ? 'text-white' : 'text-slate-900'}">${sum.live_ea_count} / ${sum.total_ea_count} <span class="text-xs font-semibold ${sess.isOpen ? 'text-emerald-400' : 'text-rose-400'} ml-1">${sess.label}</span></div>
+                    <div class="text-[10px] font-mono mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}">BKK ${d.server_time_bkk.slice(11)} · ${sess.detail}</div>
+                  </div>
+                  ${miniSpark('#38BDF8', '0,13 22,9 44,11 66,7 86,4')}
+                </div>
+              </div>`;
+            })()}
+
+            <!-- Resized Live NCDP AI Scan Feed (7 crisp evenly filled lines, zero empty gap!) -->
+            <div class="${isDark ? 'mid-card-r' : 'sky-card-r'} rounded-xl px-3 py-2 flex-1 flex flex-col min-h-0">
+              <div class="flex items-center justify-between gap-2 mb-1.5 shrink-0">
+                <span class="inline-flex items-center gap-1.5 text-[9.5px] font-mono uppercase tracking-[0.14em] ${isDark ? 'text-amber-300' : 'text-amber-700'}">
+                  <span class="live-dot"></span> NCDP Live Scan Feed
+                </span>
+                <span class="text-[9.5px] font-mono ${isDark ? 'text-sky-300/75' : 'text-sky-700'}">14 PAIRS</span>
+              </div>
+              <div id="ncdp-scan-feed" class="flex-1 flex flex-col justify-between gap-1 overflow-hidden">
+                ${renderScanFeedLines(d, isDark)}
+              </div>
+            </div>
+
+            <!-- Member Portal: Subscribe / Member Login / Direct Message to Admin -->
+            <div class="${isDark ? 'mid-card-r' : 'sky-card-r'} rounded-xl px-3 py-2 shrink-0">
+              <div class="flex items-center justify-between gap-1.5 mb-1.5">
+                <div class="flex items-baseline gap-1.5">
+                  <span id="inline-member-count" class="font-display text-base font-extrabold font-mono tabular ${isDark ? 'text-white' : 'text-slate-900'}">${memberCount}</span>
+                  <span class="text-[9.5px] font-mono uppercase tracking-wider text-emerald-400 font-bold">Members</span>
+                </div>
+                <div class="flex items-center gap-1">
+                  <button onclick="openMemberMessageEntry()" title="Members-Only: Leave a Private Message to Admin" class="rounded px-1.5 py-0.5 text-[9.5px] font-mono font-bold border transition bg-sky-500/20 border-sky-400/45 text-sky-200 hover:bg-sky-500/35">
+                    ✉ Message
+                  </button>
+                  <button onclick="openBenefitsModal()" class="rounded px-1.5 py-0.5 text-[9.5px] font-mono font-bold border transition bg-amber-400/15 border-amber-300/40 text-amber-300 hover:bg-amber-400/25">
+                    ★ Benefits
+                  </button>
+                  <button onclick="openMsgModal(true)" title="Admin Inbox (Read &amp; Reply to Members)" class="rounded px-1.5 py-0.5 text-[9.5px] font-mono font-bold border transition bg-white/5 border-sky-400/30 text-sky-300 hover:bg-sky-400/20">
+                    🔑
+                  </button>
+                </div>
+              </div>
+
+              ${memberSession ? `
+                <div class="space-y-1.5">
+                  <div class="flex items-center justify-between rounded-md px-2 py-1 border bg-emerald-500/10 border-emerald-400/30">
+                    <span class="text-[10.5px] font-mono font-bold truncate text-emerald-300">✓ ${memberSession.name}</span>
+                    <button onclick="logoutMember()" class="text-[9.5px] font-mono text-rose-400 hover:underline shrink-0 ml-2">Log out</button>
+                  </div>
+                  <button onclick="openMsgModal(false)" class="w-full rounded-md bg-gradient-to-r from-amber-400 to-sky-400 text-slate-950 font-display font-extrabold text-[10.5px] py-1.5 shadow hover:opacity-95 transition">
+                    ✉ Leave Message to Admin
+                  </button>
+                </div>
+              ` : adminAuth ? `
+                <div class="space-y-1.5">
+                  <div class="flex items-center justify-between rounded-md px-2 py-1 border bg-amber-400/15 border-amber-300/40">
+                    <span class="text-[10.5px] font-mono font-bold truncate text-amber-300">👑 Admin · All EAs Unlocked</span>
+                    <button onclick="logoutAdmin()" class="text-[9.5px] font-mono text-rose-400 hover:underline shrink-0 ml-2">Log out</button>
+                  </div>
+                  <button onclick="openMsgModal(true)" class="w-full rounded-md bg-gradient-to-r from-amber-400 to-sky-400 text-slate-950 font-display font-extrabold text-[10.5px] py-1.5 shadow hover:opacity-95 transition">
+                    🔑 Open Admin Inbox
+                  </button>
+                </div>
+              ` : `
+                <div class="flex items-center gap-1 mb-1.5 text-[9.5px] font-mono font-bold">
+                  <button onclick="authTab='signup';render(true)" class="flex-1 rounded py-0.5 transition ${authTab==='signup' ? 'bg-sky-500 text-white' : (isDark ? 'bg-white/5 text-slate-400' : 'bg-sky-100 text-slate-600')}">Subscribe</button>
+                  <button onclick="authTab='login';render(true)" class="flex-1 rounded py-0.5 transition ${authTab==='login' ? 'bg-amber-400 text-slate-950' : (isDark ? 'bg-white/5 text-slate-400' : 'bg-sky-100 text-slate-600')}">Member Login</button>
+                </div>
+                <form onsubmit="submitInlineAuth(event)" class="space-y-1">
+                  ${authTab === 'signup' ? `
+                    <div class="grid grid-cols-2 gap-1">
+                      <input id="in-mem-name" type="text" required placeholder="Name *" class="w-full rounded-md px-2 py-1 text-[10px] border focus:outline-none focus:border-amber-400 bg-white/5 border-sky-400/25 text-white placeholder-slate-500" />
+                      <input id="in-mem-email" type="email" required placeholder="Email *" class="w-full rounded-md px-2 py-1 text-[10px] border focus:outline-none focus:border-amber-400 bg-white/5 border-sky-400/25 text-white placeholder-slate-500" />
+                    </div>
+                    <div class="grid grid-cols-2 gap-1">
+                      <input id="in-mem-pass" type="password" required minlength="4" placeholder="Create Password *" class="w-full rounded-md px-2 py-1 text-[10px] border focus:outline-none focus:border-amber-400 bg-white/5 border-sky-400/25 text-white placeholder-slate-500" />
+                      <button type="submit" class="w-full rounded-md bg-gradient-to-r from-amber-400 to-sky-400 text-slate-950 font-display font-extrabold text-[10px] py-1 shadow hover:opacity-95 transition">☀ Join</button>
+                    </div>
+                  ` : `
+                    <div class="grid grid-cols-2 gap-1">
+                      <input id="in-mem-email" type="email" required placeholder="Email *" class="w-full rounded-md px-2 py-1 text-[10px] border focus:outline-none focus:border-amber-400 bg-white/5 border-sky-400/25 text-white placeholder-slate-500" />
+                      <input id="in-mem-pass" type="password" required placeholder="Password *" class="w-full rounded-md px-2 py-1 text-[10px] border focus:outline-none focus:border-amber-400 bg-white/5 border-sky-400/25 text-white placeholder-slate-500" />
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <button type="submit" class="flex-1 rounded-md bg-gradient-to-r from-sky-400 to-amber-400 text-slate-950 font-display font-extrabold text-[10px] py-1 shadow hover:opacity-95 transition">🔓 Login</button>
+                      <button type="button" onclick="openResetModal('member')" class="shrink-0 text-[9.5px] font-mono text-sky-300 hover:text-amber-300 underline px-1">Forgot?</button>
+                    </div>
+                  `}
+                  <div id="in-mem-msg" class="hidden text-center text-[9.5px] font-mono text-emerald-400 font-bold"></div>
+                </form>
+              `}
+            </div>
+          </div>
+        </div>
+
+        <!-- BOTTOM HALF (~45%): 3-COLUMN ONE-PAGE BENTO (EQUITY | DIVERGING EA P/L | NEWS EVENTS + CLICKABLE EAs) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 lg:flex-[0.82] min-h-0">
+
+          <!-- Col 1: 2027+ Equity & Portfolio Balance Curve -->
+          <div class="lg:col-span-4 ${isDark ? 'mid-panel' : 'sky-panel'} rounded-2xl p-3.5 flex flex-col justify-between min-h-0">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <h3 class="font-display text-xs font-bold text-white">2027+ Portfolio Equity &amp; Balance</h3>
+                <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10px] font-mono mt-0.5">
+                  <span class="inline-flex items-center gap-1 text-amber-300 font-bold"><span class="inline-block w-2 h-0.5 bg-amber-400"></span>Eq ${fmtUSD(acc.equity)}</span>
+                  <span class="inline-flex items-center gap-1 text-sky-300 font-bold"><span class="inline-block w-2 h-0.5 border-t border-dashed border-sky-400"></span>Bal ${fmtUSD(acc.balance)}</span>
+                </div>
+              </div>
+              <div class="inline-flex rounded-md bg-white/10 p-0.5 text-[10px] font-bold shrink-0">
+                <button onclick="eqRange='2027';fetchEquity()" class="px-2 py-0.5 rounded ${eqRange==='2027' ? 'bg-sky-500 text-white' : 'text-slate-300'}">2027+</button>
+                <button onclick="eqRange='all';fetchEquity()" class="px-2 py-0.5 rounded ${eqRange==='all' ? 'bg-sky-500 text-white' : 'text-slate-300'}">ALL</button>
+              </div>
+            </div>
+            ${renderEquityChartSvg(acc.equity, acc.balance, isDark)}
+          </div>
+
+          <!-- Col 2: Tabbed Console — EAs P/L | Open Positions | Closed Log -->
+          <div class="lg:col-span-5 ${isDark ? 'mid-panel' : 'sky-panel'} rounded-2xl p-3 flex flex-col justify-between min-h-0">
+            <div class="flex flex-wrap items-center justify-between gap-1.5 mb-1.5 shrink-0">
+              <div class="inline-flex rounded-lg ${isDark ? 'bg-white/10' : 'bg-sky-100'} p-0.5 text-[10.5px] font-bold">
+                <button onclick="centerTab='eas';render()" class="px-2.5 py-0.5 rounded-md transition ${centerTab==='eas' ? 'bg-sky-500 text-white' : (isDark ? 'text-slate-300 hover:text-white' : 'text-slate-600')}">
+                  EAs P/L
+                </button>
+                <button onclick="centerTab='open';render()" class="px-2.5 py-0.5 rounded-md transition ${centerTab==='open' ? 'bg-emerald-500 text-slate-950' : (isDark ? 'text-slate-300 hover:text-white' : 'text-slate-600')}">
+                  Open (${(d.open_orders || []).length})
+                </button>
+                <button onclick="centerTab='closed';render()" class="px-2.5 py-0.5 rounded-md transition ${centerTab==='closed' ? 'bg-amber-400 text-slate-950' : (isDark ? 'text-slate-300 hover:text-white' : 'text-slate-600')}">
+                  Closed (${(d.closed_orders || []).length})
+                </button>
+              </div>
+              <div class="flex items-center gap-1 font-mono text-[10px] font-bold">
+                <span class="rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-400 px-1.5 py-0.5">+${totalGain.toFixed(2)}</span>
+                <span class="rounded bg-rose-500/15 border border-rose-400/30 text-rose-400 px-1.5 py-0.5">${totalLoss.toFixed(2)}</span>
+              </div>
+            </div>
+
+            ${centerTab === 'eas' ? `
+              <div class="space-y-1 overflow-y-auto pr-1 flex-1 min-h-0">
+                ${eaPerf.map(it => {
+                  const pct = Math.min(100, (Math.abs(it.total) / maxAbs) * 100);
+                  const pos = it.total > 0, neg = it.total < 0;
+                  const rt = getEARating(it.id);
+                  return `
+                  <button onclick="openEA('${it.id}')" class="w-full grid grid-cols-12 items-center gap-1 text-[11px] rounded-lg px-1.5 py-0.5 ${isDark ? 'hover:bg-sky-400/15' : 'hover:bg-sky-100/70'} transition text-left">
+                    <div class="col-span-5 flex items-center gap-1.5 min-w-0">
+                      <span class="h-1.5 w-1.5 rounded-full shrink-0 ${it.live ? 'bg-amber-400' : 'bg-slate-500'}"></span>
+                      <span class="font-semibold truncate ${isDark ? 'text-slate-100' : 'text-slate-800'}">${it.slot}. ${it.name}</span>
+                      <span class="shrink-0 font-mono text-[9.5px] ${rt.count > 0 ? 'text-amber-400 font-bold' : (isDark ? 'text-slate-600' : 'text-slate-400')}">${rt.count > 0 ? '★' + rt.avg.toFixed(1) : '★—'}</span>
+                    </div>
+                    <div class="col-span-2 flex justify-end items-center pr-1 border-r ${isDark ? 'border-slate-700' : 'border-slate-300'} h-3.5">
+                      ${neg ? `<div class="h-2 rounded-l-full bg-gradient-to-l from-rose-500 to-rose-400" style="width:${Math.max(10, pct)}%"></div>` : ''}
+                    </div>
+                    <div class="col-span-3 flex justify-start items-center pl-1 h-3.5">
+                      ${pos ? `<div class="h-2 rounded-r-full bg-gradient-to-r from-sky-400 to-emerald-400" style="width:${Math.max(10, pct)}%"></div>` : ''}
+                    </div>
+                    <div class="col-span-2 text-right font-mono text-[10.5px] font-bold tabular ${pos ? 'text-emerald-400' : neg ? 'text-rose-400' : 'text-slate-400'}">
+                      ${fmtMoney(it.total)}
+                    </div>
+                  </button>`;
+                }).join('')}
+              </div>
+              <!-- MQL5 Market & YouTube Walkthrough Promo Strip -->
+              <div onclick="openEA('${eaPerf[0] ? eaPerf[0].id : 'chronos_apex_ft'}')" role="button" class="mt-1.5 shrink-0 cursor-pointer rounded-xl px-3 py-1.5 bg-gradient-to-r from-amber-400/15 via-sky-500/15 to-amber-400/10 border border-amber-300/40 hover:border-amber-300/75 flex items-center justify-between gap-2 transition group">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-sm shrink-0">🛒</span>
+                  <div class="min-w-0">
+                    <div class="text-[11px] font-display font-extrabold text-amber-200 leading-tight truncate">
+                      Want to buy or rent these EAs? <span class="text-white">Click any EA above!</span>
+                    </div>
+                    <div class="text-[9.5px] font-mono text-sky-200/85 truncate">
+                      5Y MT5 Backtests · YouTube Walkthrough · Official MQL5 Market Link
+                    </div>
+                  </div>
+                </div>
+                <span class="shrink-0 rounded-lg bg-gradient-to-r from-amber-400 to-sky-400 text-slate-950 font-display font-extrabold text-[10px] px-2.5 py-1 shadow group-hover:scale-105 transition">
+                  MQL5 ↗
+                </span>
+              </div>
+            ` : (() => {
+              const rows = centerTab === 'open' ? (d.open_orders || []) : (d.closed_orders || []).slice(0, 60);
+              if (rows.length === 0) {
+                return `<div class="flex-1 flex items-center justify-center text-xs font-mono ${isDark ? 'text-slate-400' : 'text-slate-500'}">No ${centerTab} positions recorded.</div>`;
+              }
+              return `
+              <div class="flex-1 min-h-0 overflow-y-auto pr-1">
+                <table class="w-full text-left font-mono text-[10.5px] tabular">
+                  <thead class="sticky top-0 ${isDark ? 'bg-[#08162A] text-slate-400' : 'bg-white text-slate-500'} text-[9px] uppercase border-b ${isDark ? 'border-white/10' : 'border-sky-100'}">
+                    <tr>
+                      <th class="py-1 pr-2">EA</th>
+                      <th class="py-1 pr-2">Pair</th>
+                      <th class="py-1 pr-2">Side</th>
+                      <th class="py-1 pr-2 text-right">Lots</th>
+                      <th class="py-1 pr-2 text-right">${centerTab === 'open' ? 'Entry → Live' : 'Entry → Close'}</th>
+                      <th class="py-1 pr-2 text-right">Net P/L</th>
+                      <th class="py-1 text-right">Time</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y ${isDark ? 'divide-white/5' : 'divide-sky-100'}">
+                    ${rows.map(o => {
+                      const dg = o.digits ?? 5;
+                      const px2 = centerTab === 'open' ? (o.current_price ?? 0) : (o.close_price ?? 0);
+                      const tm = (centerTab === 'open' ? o.open_time_bkk : o.close_time_bkk) || '';
+                      return `
+                      <tr class="${isDark ? 'hover:bg-white/5' : 'hover:bg-sky-50'}">
+                        <td class="py-1 pr-2 font-sans font-semibold truncate max-w-[95px] ${isDark ? 'text-slate-200' : 'text-slate-800'}">${o.ea_name || 'EA'}</td>
+                        <td class="py-1 pr-2 font-bold ${isDark ? 'text-white' : 'text-slate-900'}">${o.symbol}</td>
+                        <td class="py-1 pr-2"><span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${o.direction === 'LONG' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}">${o.direction === 'LONG' ? 'BUY' : 'SELL'}</span></td>
+                        <td class="py-1 pr-2 text-right ${isDark ? 'text-slate-300' : 'text-slate-700'}">${Number(o.lots || 0).toFixed(2)}</td>
+                        <td class="py-1 pr-2 text-right ${isDark ? 'text-slate-400' : 'text-slate-500'}">${Number(o.open_price || 0).toFixed(dg)}→${Number(px2).toFixed(dg)}</td>
+                        <td class="py-1 pr-2 text-right font-bold ${(o.net_profit || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${fmtMoney(o.net_profit)}</td>
+                        <td class="py-1 text-right text-[9.5px] ${isDark ? 'text-slate-400' : 'text-slate-500'}">${tm.slice(5, 16)}</td>
+                      </tr>`;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>`;
+            })()}
+          </div>
+
+          <!-- Col 3: Live G8 Currency Strength + Tier-1 News + EA Quick Dock -->
+          <div class="lg:col-span-3 ${isDark ? 'mid-panel' : 'sky-panel'} rounded-2xl p-3 flex flex-col justify-between gap-2 min-h-0">
+            <!-- Live G8 Currency Strength (8 Currencies, 2x4 compact bars) -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <h3 class="font-display text-xs font-bold ${isDark ? 'text-white' : 'text-slate-900'}">G8 Currency Strength</h3>
+                <span class="rounded bg-sky-500/20 border border-sky-400/30 px-1.5 py-0.5 text-[9.5px] font-mono font-bold ${isDark ? 'text-sky-300' : 'text-sky-800'}">
+                  Disp ${(g8?.g8_dispersion ?? 0).toFixed(2)} · ${g8?.synced_pairs ?? 14}/14
+                </span>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5">
+                ${(() => {
+                  const list = g8Sorted.length ? g8Sorted : [['USD',0],['EUR',0],['GBP',0],['JPY',0],['AUD',0],['CAD',0],['CHF',0],['NZD',0]];
+                  const maxC = Math.max(0.5, ...list.map(([,v]) => Math.abs(v)));
+                  return list.map(([ccy, val], i) => {
+                    const pct = Math.min(100, (Math.abs(val) / maxC) * 100);
+                    const pos = val >= 0;
+                    return `
+                    <div class="rounded-lg px-2 py-1 border ${isDark ? 'bg-white/5 border-white/10' : 'bg-sky-50/80 border-sky-200/70'}">
+                      <div class="flex items-center justify-between font-mono text-[10px] leading-tight">
+                        <span class="font-bold ${isDark ? 'text-slate-100' : 'text-slate-800'}">${i+1}. ${ccy}</span>
+                        <span class="font-bold tabular ${pos ? 'text-emerald-400' : 'text-rose-400'}">${pos ? '+' : ''}${val.toFixed(2)}</span>
+                      </div>
+                      <div class="h-1 w-full rounded-full ${isDark ? 'bg-white/10' : 'bg-sky-200/70'} overflow-hidden mt-1">
+                        <div class="h-full rounded-full ${pos ? 'bg-gradient-to-r from-sky-400 to-emerald-400' : 'bg-gradient-to-r from-amber-400 to-rose-500'}" style="width:${Math.max(8, pct)}%"></div>
+                      </div>
+                    </div>`;
+                  }).join('');
+                })()}
+              </div>
+            </div>
+
+            <!-- Compact Tier-1 News Event Strip -->
+            <div class="pt-1.5 border-t ${isDark ? 'border-white/10' : 'border-sky-100'}">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[9.5px] font-mono uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}">Tier-1 News (BKK)</span>
+                <span class="text-[9.5px] font-mono font-bold text-rose-400">${countdownStr(NEWS_EVENTS[0].tsBkk)}</span>
+              </div>
+              <div class="rounded-lg px-2 py-1 border flex items-center justify-between gap-2 ${isDark ? 'bg-rose-500/10 border-rose-400/25' : 'bg-rose-50 border-rose-200'}">
+                <span class="text-[10.5px] font-semibold truncate ${isDark ? 'text-rose-100' : 'text-rose-900'}">● USD ${NEWS_EVENTS[0].title}</span>
+                <span class="text-[9.5px] font-mono shrink-0 ${isDark ? 'text-rose-300' : 'text-rose-700'}">${NEWS_EVENTS[0].timeBkk.slice(5)}</span>
+              </div>
+            </div>
+
+            <!-- EA Quick Detail Links -->
+            <div class="pt-1.5 border-t ${isDark ? 'border-white/10' : 'border-sky-100'}">
+              <div class="flex flex-wrap gap-1">
+                ${d.eas.map(ea => `
+                  <button onclick="openEA('${ea.id}')" class="rounded px-1.5 py-0.5 text-[9.5px] font-mono font-semibold border transition ${isDark ? 'bg-white/5 border-sky-400/25 text-sky-200 hover:bg-amber-400 hover:text-slate-950' : 'bg-sky-50 border-sky-200 text-sky-800 hover:bg-sky-600 hover:text-white'}">
+                    #${ea.slot} ${ea.short_name.split(' ')[0]}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- High-Contrast 1-Line Disclaimer Footer -->
+        <footer class="shrink-0 text-center text-xs font-medium tracking-wide leading-snug py-1 px-3 rounded-lg border bg-white/5 border-sky-400/20 text-sky-100/90">
+          <strong class="text-amber-300 font-bold">EA Universe</strong> · Live portfolio monitor for educational &amp; research purposes only — not financial advice · Contact: <a href="mailto:ncdpkt@gmail.com?subject=EA%20Universe%20Inquiry" class="text-sky-300 hover:text-amber-300 underline font-mono">ncdpkt@gmail.com</a>
+        </footer>
+      </div>`;
+    }
+
+    // ==================== DEDICATED EA DETAIL & BACKTEST PAGE ====================
+    function renderEADetailPage(d, eaId) {
+      const ea = d.eas.find(x => x.id === eaId) || d.eas[0];
+      const bt = BACKTEST_META[ea.id] || { period: '2024–2026', ret: 'Ready to attach', pf: '—', maxDD: '—', calmar: '—', winRate: '—', engine: ea.strategy_type };
+      const isDark = mode === 'midnight';
+      const panelCls = isDark ? 'mid-panel' : 'sky-panel';
+      const eaOrders = (d.open_orders || []).filter(o => o.ea_id === ea.id);
+
+      return `
+      <div class="${isDark ? 'mode-midnight' : 'mode-sky'} min-h-[calc(100vh-44px)] px-5 py-5">
+        <div class="max-w-[1440px] mx-auto space-y-5">
+          <!-- Back Header + Interactive 5-Star Member Rating + EA Switcher Pills -->
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3 flex-wrap">
+              <button onclick="openOverview()" class="rounded-xl px-3.5 py-1.5 text-xs font-bold border transition ${isDark ? 'bg-white/10 border-sky-400/30 text-sky-200 hover:bg-sky-500/30' : 'bg-white border-sky-300 text-sky-800 hover:bg-sky-50'}">
+                ← Back to EA Universe
+              </button>
+              <div>
+                <h1 class="font-display text-xl font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}">
+                  #${ea.slot} ${ea.name} ${ea.recommended ? '<span class="text-amber-400">★</span>' : ''}
+                </h1>
+                <p class="text-xs font-mono ${isDark ? 'text-sky-300/80' : 'text-slate-500'}">${ea.preset} · ${ea.pair} ${ea.timeframe} · Magic #${ea.primary_magic}</p>
+              </div>
+            </div>
+
+            <!-- Interactive 5-Star Member Voting Box -->
+            ${(() => {
+              const rt = getEARating(ea.id);
+              return `
+              <div class="rounded-xl px-3.5 py-2 border flex items-center gap-3 ${isDark ? 'bg-white/5 border-amber-300/30' : 'bg-white border-amber-300'}">
+                <div>
+                  <div class="text-[9.5px] font-mono uppercase tracking-wider ${isDark ? 'text-amber-300' : 'text-amber-700'}">Member Rating</div>
+                  <div class="flex items-center gap-0.5 mt-0.5">
+                    ${[1,2,3,4,5].map(s => {
+                      const filled = s <= (rt.myVote || Math.round(rt.avg));
+                      return `<button onclick="voteEA('${ea.id}', ${s})" title="Vote ${s} star${s>1?'s':''}" class="text-lg leading-none transition hover:scale-125 ${filled ? 'text-amber-400' : (isDark ? 'text-slate-600 hover:text-amber-300' : 'text-slate-300 hover:text-amber-400')}">★</button>`;
+                    }).join('')}
+                  </div>
+                </div>
+                <div class="border-l ${isDark ? 'border-white/10' : 'border-sky-100'} pl-3 font-mono text-right">
+                  <div class="text-sm font-extrabold ${isDark ? 'text-white' : 'text-slate-900'}">${rt.count > 0 ? rt.avg.toFixed(1) : '—'} <span class="text-[10px] font-normal ${isDark ? 'text-slate-400' : 'text-slate-500'}">/ 5.0</span></div>
+                  <div class="text-[10px] ${isDark ? 'text-emerald-400' : 'text-emerald-700'}">${rt.count} ${rt.count === 1 ? 'vote' : 'votes'}${rt.myVote ? ` · You: ${rt.myVote}★` : ' · Click ★'}</div>
+                </div>
+              </div>`;
+            })()}
+          </div>
+
+          <!-- EA Switcher Strip -->
+          <div class="flex flex-wrap gap-1.5">
+            ${d.eas.map(x => `
+              <button onclick="openEA('${x.id}')" class="rounded-lg px-2.5 py-1 text-[11px] font-mono font-semibold border transition ${x.id === ea.id ? 'bg-amber-400 text-slate-950 border-amber-300' : (isDark ? 'bg-white/5 border-white/15 text-slate-300 hover:bg-white/10' : 'bg-white border-sky-200 text-slate-700 hover:bg-sky-50')}">
+                #${x.slot} ${x.short_name}
+              </button>
+            `).join('')}
+          </div>
+
+          <!-- Top Live Telemetry Grid -->
+          <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+            ${[
+              { k: 'Live Status', v: ea.status, s: ea.is_live ? 'Streaming Live' : 'Last Scan' },
+              { k: 'Open / Floating', v: `${ea.open_count} pos · ${fmtMoney(ea.floating_pl)}`, s: `Risk ${ea.risk_label || 'Auto'}` },
+              { k: 'Daily P/L', v: `${ea.daily_pl_pct >= 0 ? '+' : ''}${ea.daily_pl_pct.toFixed(2)}%`, s: `CB -${ea.daily_cb_pct ?? 5}%` },
+              { k: 'Max DD vs Limit', v: `-${ea.max_dd_pct.toFixed(2)}% / -${ea.max_dd_limit_pct.toFixed(0)}%`, s: `HWM ${fmtUSD(ea.hwm_equity || 0)}` },
+              { k: 'Live Spread / News', v: `${ea.spread_pips.toFixed(1)} / ${(ea.max_spread_pips ?? 3).toFixed(1)}p`, s: ea.news_text || 'Clear' },
+            ].map(c => `
+              <div class="${panelCls} rounded-2xl p-4">
+                <div class="text-[10px] font-mono uppercase tracking-wider ${isDark ? 'text-sky-300/75' : 'text-slate-500'}">${c.k}</div>
+                <div class="font-mono text-base font-bold mt-1 truncate ${isDark ? 'text-white' : 'text-slate-900'}">${c.v}</div>
+                <div class="text-[11px] font-mono mt-0.5 truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}">${c.s}</div>
+              </div>
+            `).join('')}
+          </div>
+
+          <!-- Strategy Signal + Backtest Dossier Split -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div class="lg:col-span-5 ${panelCls} rounded-2xl p-5 space-y-4">
+              <div>
+                <h2 class="font-display text-sm font-bold ${isDark ? 'text-white' : 'text-slate-900'}">Strategy Architecture &amp; Live Signal</h2>
+                <p class="text-xs mt-1.5 leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-600'}">${bt.engine}</p>
+              </div>
+              <div class="rounded-xl p-3 font-mono text-xs ${isDark ? 'bg-white/5 border border-sky-400/20 text-sky-200' : 'bg-sky-50 border border-sky-200 text-slate-800'}">
+                <div class="text-[10px] uppercase tracking-wider ${isDark ? 'text-amber-300' : 'text-sky-700'} mb-1">Live Telemetry Readout</div>
+                ${ea.trend_text}
+              </div>
+
+              ${bt.mandatoryParams ? `
+                <div>
+                  <h3 class="text-[10.5px] font-mono font-bold uppercase tracking-wider ${isDark ? 'text-amber-300' : 'text-sky-800'} mb-2">Mandatory Parameters &amp; Risk Guardrails</h3>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 font-mono text-[10.5px]">
+                    ${bt.mandatoryParams.map(p => `
+                      <div class="flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 border ${isDark ? 'bg-white/5 border-white/10' : 'bg-sky-50/70 border-sky-100'}">
+                        <span class="${isDark ? 'text-slate-400' : 'text-slate-500'} truncate">${p.k}</span>
+                        <span class="font-bold shrink-0 ${isDark ? 'text-white' : 'text-slate-900'}">${p.v}</span>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
+
+              <!-- Live Real-XM Performance Card -->
+              ${(() => {
+                const st = ea.stats || { trades: 0, wins: 0, losses: 0, win_rate: 0, profit_factor: 0, net_pl: 0, trades_2027: 0, net_pl_2027: 0 };
+                const totalLive = (st.net_pl || 0) + (ea.floating_pl || 0);
+                return `
+                <div class="rounded-xl p-3 border ${isDark ? 'bg-sky-500/10 border-sky-400/30' : 'bg-sky-50 border-sky-200'}">
+                  <div class="flex items-center justify-between mb-2">
+                    <span class="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider ${isDark ? 'text-sky-300' : 'text-sky-800'}">
+                      <span class="live-dot"></span> Live XM Performance (${d.account.server})
+                    </span>
+                    <span class="font-mono text-xs font-extrabold ${totalLive >= 0 ? 'text-emerald-400' : 'text-rose-400'}">
+                      Net ${fmtMoney(totalLive)}
+                    </span>
+                  </div>
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[10.5px]">
+                    <div class="rounded-lg px-2 py-1.5 ${isDark ? 'bg-white/5' : 'bg-white'}">
+                      <div class="text-[9px] ${isDark ? 'text-slate-400' : 'text-slate-500'}">Realized</div>
+                      <div class="font-bold ${(st.net_pl||0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${fmtMoney(st.net_pl)}</div>
+                    </div>
+                    <div class="rounded-lg px-2 py-1.5 ${isDark ? 'bg-white/5' : 'bg-white'}">
+                      <div class="text-[9px] ${isDark ? 'text-slate-400' : 'text-slate-500'}">2027+ P/L</div>
+                      <div class="font-bold ${(st.net_pl_2027||0) >= 0 ? 'text-amber-300' : 'text-rose-400'}">${fmtMoney(st.net_pl_2027)}</div>
+                    </div>
+                    <div class="rounded-lg px-2 py-1.5 ${isDark ? 'bg-white/5' : 'bg-white'}">
+                      <div class="text-[9px] ${isDark ? 'text-slate-400' : 'text-slate-500'}">Win Rate</div>
+                      <div class="font-bold ${isDark ? 'text-white' : 'text-slate-900'}">${Number(st.win_rate||0).toFixed(1)}% (${st.wins||0}W/${st.losses||0}L)</div>
+                    </div>
+                    <div class="rounded-lg px-2 py-1.5 ${isDark ? 'bg-white/5' : 'bg-white'}">
+                      <div class="text-[9px] ${isDark ? 'text-slate-400' : 'text-slate-500'}">Live PF</div>
+                      <div class="font-bold ${isDark ? 'text-sky-300' : 'text-sky-800'}">${Number(st.profit_factor||0).toFixed(2)} · ${st.trades||0}T</div>
+                    </div>
+                  </div>
+                </div>`;
+              })()}
+
+              <div>
+                <h3 class="text-xs font-bold uppercase tracking-wider ${isDark ? 'text-slate-300' : 'text-slate-600'} mb-2">Open Positions (${eaOrders.length})</h3>
+                ${eaOrders.length === 0
+                  ? `<div class="text-xs font-mono ${isDark ? 'text-slate-400' : 'text-slate-500'}">No open trades for this EA right now.</div>`
+                  : `<div class="space-y-1.5 font-mono text-xs">${eaOrders.map(o => `
+                      <div class="flex justify-between rounded-lg px-3 py-1.5 ${isDark ? 'bg-white/5' : 'bg-sky-50'}">
+                        <span>${o.symbol} <strong>${o.direction}</strong> ${o.lots}L</span>
+                        <span class="${o.net_profit >= 0 ? 'text-emerald-400' : 'text-rose-400'} font-bold">${fmtMoney(o.net_profit)}</span>
+                      </div>`).join('')}</div>`}
+              </div>
+            </div>
+
+            <!-- Dedicated Backtest Report & Metrics Section -->
+            <div class="lg:col-span-7 ${panelCls} rounded-2xl p-5 flex flex-col justify-between gap-4">
+              ${bt.verified && bt.runs ? (() => {
+                const r = bt.runs[btTab] || bt.runs['5y'];
+                return `
+                <div class="space-y-3.5">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div class="flex items-center gap-2">
+                        <h2 class="font-display text-sm font-bold ${isDark ? 'text-white' : 'text-slate-900'}">MT5 5-Year Verified Backtest Dossier</h2>
+                        <span class="rounded-full bg-emerald-500/20 border border-emerald-400/40 px-2 py-0.5 text-[9.5px] font-mono font-bold text-emerald-400">✓ 99% EVERY-TICK</span>
+                      </div>
+                      <p class="text-[11px] font-mono mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}">${r.window} · $500 Start → <strong class="${isDark ? 'text-amber-300' : 'text-sky-800'}">${r.finalBal}</strong></p>
+                    </div>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <div class="inline-flex rounded-lg ${isDark ? 'bg-white/10' : 'bg-sky-100'} p-0.5 text-[10px] font-bold">
+                        ${Object.entries(bt.runs).map(([k, v]) => `
+                          <button onclick="btTab='${k}';render(true)" class="px-2 py-1 rounded-md transition ${btTab===k ? 'bg-amber-400 text-slate-950' : (isDark ? 'text-slate-300 hover:text-white' : 'text-slate-600')}">${v.label}</button>
+                        `).join('')}
+                      </div>
+                      <a href="${bt.reportUrl}" target="_blank" class="rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/35 px-2.5 py-1 text-[10px] font-mono font-bold text-sky-300 transition">
+                        Full MT5 Report ↗
+                      </a>
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono">
+                    ${[
+                      { k: 'Net Profit ($500)', v: r.netProfit, sub: `CAGR ${r.cagr}`, cls: 'text-emerald-400' },
+                      { k: 'Pair PF / WR', v: `${r.pf} · ${r.winRate}`, sub: r.trades, cls: isDark ? 'text-sky-300' : 'text-sky-800' },
+                      { k: 'Max Equity DD', v: `-${r.maxDD}`, sub: `Winning: ${r.winYrs}`, cls: 'text-amber-300' },
+                      { k: 'Calmar / Sharpe', v: `${r.calmar} / ${r.sharpe}`, sub: 'MT5 Every-Tick', cls: isDark ? 'text-white' : 'text-slate-900' },
+                    ].map(m => `
+                      <div class="rounded-xl p-2.5 border ${isDark ? 'bg-white/5 border-white/10' : 'bg-sky-50/70 border-sky-100'}">
+                        <div class="text-[9.5px] uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}">${m.k}</div>
+                        <div class="text-xs sm:text-sm font-bold mt-1 ${m.cls}">${m.v}</div>
+                        <div class="text-[9.5px] mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}">${m.sub}</div>
+                      </div>
+                    `).join('')}
+                  </div>
+
+                  ${bt.quality ? `
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono">
+                      ${bt.quality.map(q => `
+                        <div class="rounded-lg px-2.5 py-1.5 border ${isDark ? 'bg-emerald-500/10 border-emerald-400/25' : 'bg-emerald-50 border-emerald-200'}">
+                          <div class="text-[9px] uppercase tracking-wider ${isDark ? 'text-emerald-300/80' : 'text-emerald-700'}">${q.k}</div>
+                          <div class="text-[11px] font-bold mt-0.5 ${isDark ? 'text-emerald-200' : 'text-emerald-900'}">${q.v}</div>
+                        </div>
+                      `).join('')}
+                    </div>
+                  ` : ''}
+
+                  <div class="rounded-xl border ${isDark ? 'border-sky-400/30 bg-[#040E1C]' : 'border-sky-200 bg-white'} p-3">
+                    <div class="flex items-center justify-between text-[10px] font-mono mb-2 ${isDark ? 'text-sky-300' : 'text-sky-800'}">
+                      <span>MT5 Strategy Tester Equity &amp; Balance Curve (${r.label})</span>
+                      <span>XM Zero · 1:500</span>
+                    </div>
+                    <img src="${r.img}" alt="${ea.name} ${r.label} Backtest" class="w-full rounded-lg border ${isDark ? 'border-white/10' : 'border-sky-100'} bg-white" />
+                  </div>
+                </div>`;
+              })() : `
+                <div>
+                  <div class="flex items-center justify-between gap-2 mb-3">
+                    <div>
+                      <h2 class="font-display text-sm font-bold ${isDark ? 'text-white' : 'text-slate-900'}">Backtest Verification Dossier</h2>
+                      <p class="text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}">Period: ${bt.period} · Ready for your MT5/MT4 Strategy Tester report</p>
+                    </div>
+                    <span class="rounded-full bg-amber-400/20 border border-amber-300/40 px-2.5 py-0.5 text-[10px] font-mono font-bold text-amber-300">BACKTEST SLOT</span>
+                  </div>
+
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-mono">
+                    ${[
+                      { k: 'Net Return', v: bt.ret },
+                      { k: 'Profit Factor', v: bt.pf },
+                      { k: 'Max Drawdown', v: bt.maxDD },
+                      { k: 'Calmar / WR', v: `${bt.calmar} / ${bt.winRate}` },
+                    ].map(m => `
+                      <div class="rounded-xl p-3 border ${isDark ? 'bg-white/5 border-white/10' : 'bg-sky-50/70 border-sky-100'}">
+                        <div class="text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-500'}">${m.k}</div>
+                        <div class="text-sm font-bold mt-1 ${isDark ? 'text-amber-300' : 'text-sky-800'}">${m.v}</div>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+
+                <div class="rounded-xl border border-dashed ${isDark ? 'border-sky-400/35 bg-sky-500/5' : 'border-sky-300 bg-sky-50/60'} p-6 text-center">
+                  <div class="font-display text-sm font-bold ${isDark ? 'text-sky-200' : 'text-sky-900'}">Backtest Equity Curve &amp; HTML/PNG Report Area</div>
+                  <p class="text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}">
+                    Ready to wire this EA's real 5-year MT5/MT4 report (just like <strong class="text-amber-300">#1 Chronos Apex Flagship</strong>!).
+                  </p>
+                </div>
+              `}
+            </div>
+          </div>
+
+          <!-- YouTube Walkthrough Video & MQL5 Market Showcase -->
+          ${(() => {
+            const lk = eaLinksMap[ea.id] || {};
+            const ytUrl = lk.youtube_url || '';
+            const ytId = extractYouTubeId(ytUrl);
+            const mql5Url = lk.mql5_url || '';
+            const priceLbl = lk.price_label || 'MT4 / MT5 · Verified Live';
+            const pitchTxt = lk.pitch || `Watch the complete step-by-step walkthrough of #${ea.slot} ${ea.name} — see how the strategy entries, risk guardrails, and 5-year MT5 tests work before deploying on your own account via MQL5 Market.`;
+            return `
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <!-- Left 7 cols: YouTube Walkthrough Player -->
+              <div class="lg:col-span-7 ${panelCls} rounded-2xl p-5 flex flex-col justify-between gap-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="inline-flex items-center gap-1 rounded-full bg-rose-500/20 border border-rose-400/40 px-2.5 py-0.5 text-[10px] font-mono font-bold text-rose-300">
+                      ▶ YOUTUBE WALKTHROUGH
+                    </span>
+                    <h2 class="font-display text-sm font-bold text-white">Strategy Deep-Dive &amp; Setup Guide</h2>
+                  </div>
+                  ${ytUrl ? `
+                    <a href="${ytUrl}" target="_blank" rel="noopener noreferrer" class="rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 px-2.5 py-1 text-[10.5px] font-mono font-bold text-rose-200 transition">
+                      Watch on YouTube ↗
+                    </a>
+                  ` : `<span class="text-[10px] font-mono text-slate-400">Video Slot Ready</span>`}
+                </div>
+
+                ${ytId ? `
+                  <div class="relative w-full aspect-video rounded-xl overflow-hidden border border-sky-400/30 bg-black shadow-lg">
+                    <iframe
+                      src="https://www.youtube-nocookie.com/embed/${ytId}?rel=0"
+                      title="${ea.name} YouTube Walkthrough"
+                      class="absolute inset-0 w-full h-full"
+                      frameborder="0"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                      allowfullscreen>
+                    </iframe>
+                  </div>
+                ` : `
+                  <div class="relative w-full aspect-video rounded-xl overflow-hidden border border-dashed border-sky-400/35 bg-gradient-to-br from-[#061830] via-[#071D3B] to-[#040E1C] flex flex-col items-center justify-center p-6 text-center gap-3">
+                    <div class="w-16 h-12 rounded-2xl bg-rose-500/20 border border-rose-400/45 flex items-center justify-center shadow-lg">
+                      <span class="text-rose-300 text-2xl ml-1">▶</span>
+                    </div>
+                    <div>
+                      <div class="font-display text-sm font-extrabold text-white">#${ea.slot} ${ea.name} — Video Walkthrough Coming Soon</div>
+                      <p class="text-xs text-slate-400 mt-1 max-w-md">
+                        Full YouTube walkthrough covering live XM trade entries, 5-year MT5 stress tests, and plug-and-play setup instructions.
+                      </p>
+                    </div>
+                    ${ytUrl ? `
+                      <a href="${ytUrl}" target="_blank" rel="noopener noreferrer" class="rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-display font-bold text-xs px-4 py-1.5 transition">
+                        Open Video Link ↗
+                      </a>
+                    ` : ''}
+                  </div>
+                `}
+              </div>
+
+              <!-- Right 5 cols: MQL5 Market Purchase CTA + Admin Link Editor -->
+              <div class="lg:col-span-5 ${panelCls} rounded-2xl p-5 flex flex-col justify-between gap-4 border-amber-400/30">
+                <div class="space-y-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 border border-amber-300/45 px-2.5 py-0.5 text-[10px] font-mono font-bold text-amber-300">
+                      ★ MQL5 MARKET OFFICIAL
+                    </span>
+                    <span class="rounded-md bg-sky-500/15 border border-sky-400/30 px-2 py-0.5 text-[10px] font-mono font-bold text-sky-300">
+                      ${priceLbl}
+                    </span>
+                  </div>
+
+                  <div>
+                    <h2 class="font-display text-base font-extrabold text-white">Deploy #${ea.slot} ${ea.name} on Your Account</h2>
+                    <p class="text-xs text-slate-300 mt-1.5 leading-relaxed">${pitchTxt}</p>
+                  </div>
+
+                  <div class="space-y-1.5 text-[11px] font-mono text-slate-200 bg-white/5 border border-white/10 rounded-xl p-3">
+                    <div class="flex items-center gap-2"><span class="text-emerald-400">✓</span><span>Verified 5-Year 99% Every-Tick MT5 Backtest</span></div>
+                    <div class="flex items-center gap-2"><span class="text-emerald-400">✓</span><span>Tracked Live 24/5 on Real XM Global Account</span></div>
+                    <div class="flex items-center gap-2"><span class="text-emerald-400">✓</span><span>Includes Official <code>.set</code> Preset &amp; Tier-1 News Guard</span></div>
+                    <div class="flex items-center gap-2"><span class="text-emerald-400">✓</span><span>Instant Activation &amp; Free Updates via MQL5 Market</span></div>
+                  </div>
+                </div>
+
+                <div class="space-y-2">
+                  ${mql5Url ? `
+                    <a href="${mql5Url}" target="_blank" rel="noopener noreferrer" class="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 via-amber-300 to-sky-400 text-slate-950 font-display font-extrabold text-sm py-3 px-4 shadow-lg hover:opacity-95 transition">
+                      🛒 Buy / Rent on MQL5 Market ↗
+                    </a>
+                  ` : `
+                    <button onclick="inquireAboutEA(${ea.slot}, '${ea.name.replace(/'/g, "\\'")}')" class="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 via-amber-300 to-sky-400 text-slate-950 font-display font-extrabold text-sm py-3 px-4 shadow-lg hover:opacity-95 transition">
+                      🛒 Get Early Access / MQL5 Launch Alert ▸
+                    </button>
+                  `}
+                  <button onclick="inquireAboutEA(${ea.slot}, '${ea.name.replace(/'/g, "\\'")}')" class="w-full rounded-xl bg-white/5 hover:bg-white/10 border border-sky-400/30 text-sky-200 font-mono font-bold text-[11px] py-2 transition">
+                    ✉ Ask Admin a Question About This EA
+                  </button>
+                  <div class="text-center text-[10.5px] font-mono text-slate-400 pt-0.5">
+                    Or email directly: <a href="mailto:ncdpkt@gmail.com?subject=EA%20Universe%20-%20%23${ea.slot}%20${encodeURIComponent(ea.name)}" class="text-sky-300 hover:text-amber-300 underline">ncdpkt@gmail.com</a>
+                  </div>
+                </div>
+
+                ${adminAuth ? `
+                  <form onsubmit="saveAdminEALinks(event, '${ea.id}')" class="pt-3 border-t border-amber-400/25 space-y-2">
+                    <div class="flex items-center justify-between">
+                      <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-300">👑 Admin: Edit YouTube &amp; MQL5 Links</span>
+                      <span id="adm-links-status" class="text-[10px] font-mono text-slate-400">Saved to SQLite</span>
+                    </div>
+                    <input id="adm-yt-url" type="url" value="${ytUrl.replace(/"/g, '&quot;')}" placeholder="YouTube URL (https://youtu.be/... or youtube.com/watch?v=...)" class="w-full rounded-lg bg-white/5 border border-sky-400/30 px-2.5 py-1.5 text-[11px] font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+                    <input id="adm-mql5-url" type="url" value="${mql5Url.replace(/"/g, '&quot;')}" placeholder="MQL5 Market URL (https://www.mql5.com/en/market/product/...)" class="w-full rounded-lg bg-white/5 border border-sky-400/30 px-2.5 py-1.5 text-[11px] font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+                    <div class="grid grid-cols-2 gap-1.5">
+                      <input id="adm-price-lbl" type="text" value="${(lk.price_label || '').replace(/"/g, '&quot;')}" placeholder="Price Tag (e.g. $199 · Rent $39/m)" class="w-full rounded-lg bg-white/5 border border-sky-400/30 px-2.5 py-1.5 text-[11px] font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+                      <button type="submit" class="rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-display font-extrabold text-xs py-1.5 transition">💾 Save Links</button>
+                    </div>
+                    <input id="adm-pitch-txt" type="text" value="${(lk.pitch || '').replace(/"/g, '&quot;')}" placeholder="Optional short sales pitch for this EA..." class="w-full rounded-lg bg-white/5 border border-sky-400/30 px-2.5 py-1.5 text-[11px] font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+                  </form>
+                ` : ''}
+              </div>
+            </div>`;
+          })()}
+
+          <footer class="text-center text-xs font-medium tracking-wide py-2 px-3 rounded-xl border bg-white/5 border-sky-400/20 text-sky-100/90">
+            <strong class="text-amber-300 font-bold">EA Universe</strong> · Live portfolio monitor for educational &amp; research purposes only — not financial advice · Contact: <a href="mailto:ncdpkt@gmail.com?subject=EA%20Universe%20Inquiry" class="text-sky-300 hover:text-amber-300 underline font-mono">ncdpkt@gmail.com</a>
+          </footer>
+        </div>
+      </div>`;
+    }
+
+    // ==================== EQUITY & BALANCE CURVE WITH CRISP UNSTRETCHED HTML AXIS NUMBERS ====================
+    function renderEquityChartSvg(liveEq, liveBal, isDark) {
+      const pts = (liveEquity && liveEquity.points && liveEquity.points.length >= 2) ? liveEquity.points : null;
+      const axisStroke = 'rgba(148, 163, 184, 0.22)';
+      const lblCls = 'text-slate-400';
+      const W = 400, H = 100, padT = 8, padB = 6;
+      const plotH = H - padT - padB;
+
+      let linePath = '';
+      let balPath = '';
+      let areaPath = '';
+      let endX = W, endY = padT + 10;
+      let balEndX = W, balEndY = padT + 30;
+      let yMaxLbl = fmtUSD(liveEq), yMidLbl = fmtUSD(liveEq / 2), yMinLbl = '$0';
+      let xLabels = [];
+
+      if (pts) {
+        const eqVals = pts.map(p => Number(p.equity || 0));
+        const balVals = pts.map(p => Number(p.balance != null ? p.balance : liveBal));
+        const allVals = eqVals.concat(balVals);
+        let minV = Math.min(...allVals), maxV = Math.max(...allVals);
+        if (Math.abs(maxV - minV) < 0.05) { minV -= 1; maxV += 1; }
+        const midV = (minV + maxV) / 2;
+        const fmtY = (v) => '$' + v.toFixed(v >= 100 ? 0 : 1);
+        yMaxLbl = fmtY(maxV);
+        yMidLbl = fmtY(midV);
+        yMinLbl = fmtY(minV);
+
+        const toY = (v) => padT + plotH - ((v - minV) / (maxV - minV)) * plotH;
+        const eqCoords = eqVals.map((v, i) => ({ x: (i / (pts.length - 1)) * W, y: toY(v) }));
+        const balCoords = balVals.map((v, i) => ({ x: (i / (pts.length - 1)) * W, y: toY(v) }));
+
+        linePath = eqCoords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+        balPath  = balCoords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+        areaPath = `${linePath} L${W},${padT + plotH} L0,${padT + plotH} Z`;
+        endX = eqCoords[eqCoords.length - 1].x;
+        endY = eqCoords[eqCoords.length - 1].y;
+        balEndX = balCoords[balCoords.length - 1].x;
+        balEndY = balCoords[balCoords.length - 1].y;
+
+        const tickCount = 5;
+        for (let t = 0; t < tickCount; t++) {
+          const idx = Math.round((t / (tickCount - 1)) * (pts.length - 1));
+          const raw = pts[idx].bkk_time || '';
+          xLabels.push(raw.length >= 10 ? raw.slice(5, 10).replace('-', '/') : raw);
+        }
+      } else {
+        xLabels = eqRange === '2027'
+          ? ['01/01', '01/08', '01/15', '01/22', '01/31']
+          : ['12/25', '12/26', '12/27', '12/28', '12/29'];
+        const maxV = Math.max(liveEq, liveBal, 10);
+        yMaxLbl = '$' + maxV.toFixed(1);
+        yMidLbl = '$' + (maxV / 2).toFixed(1);
+        yMinLbl = '$0';
+        const eqFrac = [0.86, 0.78, 0.66, 0.46, Math.max(0.08, 1 - (liveEq / maxV))];
+        const coords = eqFrac.map((f, i) => ({ x: (i / 4) * W, y: padT + f * plotH }));
+        linePath = `M${coords[0].x},${coords[0].y} C${coords[0].x+40},${coords[0].y-6} ${coords[1].x-30},${coords[1].y+4} ${coords[1].x},${coords[1].y} S${coords[2].x-20},${coords[2].y+6} ${coords[2].x},${coords[2].y} S${coords[3].x-25},${coords[3].y-4} ${coords[3].x},${coords[3].y} S${coords[4].x-25},${coords[4].y+8} ${coords[4].x},${coords[4].y}`;
+        areaPath = `${linePath} L${W},${padT + plotH} L0,${padT + plotH} Z`;
+        endX = coords[4].x;
+        endY = coords[4].y;
+        const bY = padT + Math.min(0.94, Math.max(0.08, 1 - (liveBal / maxV))) * plotH;
+        balPath = `M0,${bY.toFixed(1)} L${W},${bY.toFixed(1)}`;
+        balEndX = W;
+        balEndY = bY;
+      }
+
+      return `
+        <div class="flex-1 flex flex-col min-h-[120px] mt-2">
+          <div class="flex-1 flex items-stretch gap-2 min-h-0">
+            <!-- Crisp Y-Axis Numbers (un-stretched HTML!) -->
+            <div class="flex flex-col justify-between text-right font-mono text-[10.5px] tabular leading-none py-1 shrink-0 ${lblCls}">
+              <span>${yMaxLbl}</span>
+              <span>${yMidLbl}</span>
+              <span>${yMinLbl}</span>
+            </div>
+            <!-- Pure Vector Curves (Live Equity + Portfolio Balance) -->
+            <div class="flex-1 min-w-0 relative">
+              <svg viewBox="0 0 ${W} ${H}" class="w-full h-full overflow-visible" preserveAspectRatio="none">
+                <defs>
+                  <linearGradient id="ncdpEqGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#FBBF24" stop-opacity="0.34"/>
+                    <stop offset="65%" stop-color="#38BDF8" stop-opacity="0.10"/>
+                    <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.0"/>
+                  </linearGradient>
+                </defs>
+                <line x1="0" y1="${padT}" x2="${W}" y2="${padT}" stroke="${axisStroke}" stroke-dasharray="3 4"/>
+                <line x1="0" y1="${padT + plotH / 2}" x2="${W}" y2="${padT + plotH / 2}" stroke="${axisStroke}" stroke-dasharray="3 4"/>
+                <line x1="0" y1="${padT + plotH}" x2="${W}" y2="${padT + plotH}" stroke="${axisStroke}"/>
+                <path d="${areaPath}" fill="url(#ncdpEqGrad)"/>
+                <path d="${balPath}" fill="none" stroke="#38BDF8" stroke-width="1.9" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
+                <path d="${linePath}" fill="none" stroke="#FBBF24" stroke-width="2.4" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="${balEndX.toFixed(1)}" cy="${balEndY.toFixed(1)}" r="3.0" fill="#7DD3FC"/>
+                <circle cx="${endX.toFixed(1)}" cy="${endY.toFixed(1)}" r="3.6" fill="#FDE047"/>
+              </svg>
+            </div>
+          </div>
+          <!-- Crisp X-Axis Date Labels (un-stretched HTML!) -->
+          <div class="flex items-center justify-between pl-10 pt-1.5 font-mono text-[10.5px] tabular ${lblCls}">
+            ${xLabels.map(lbl => `<span>${lbl}</span>`).join('')}
+          </div>
+        </div>`;
+    }
+
+    // ==================== 60-FPS PLAYABLE 14-PAIR PHYSICS + ELECTRIC SPARK REPULSION ====================
+    function bindSolarPointer(svg) {
+      if (svg._ptrBound) return;
+      svg._ptrBound = true;
+      const updatePtr = (evt) => {
+        const rect = svg.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        SOLAR_POINTER.x = ((evt.clientX - rect.left) / rect.width) * 760;
+        SOLAR_POINTER.y = ((evt.clientY - rect.top) / rect.height) * 440;
+        SOLAR_POINTER.active = true;
+      };
+      svg.addEventListener('mousemove', updatePtr);
+      svg.addEventListener('mouseleave', () => { SOLAR_POINTER.active = false; });
+    }
+
+    function animateSunOrbits() {
+      const svg = document.getElementById('ncdp-sun-svg');
+      if (svg && activeEAId === null) {
+        bindSolarPointer(svg);
+        const d = liveState || FALLBACK;
+        const n = Math.min(14, d.scanning_radar.length);
+        const lockedSlot = lockIdx % Math.max(1, n);
+        const nowMs = performance.now();
+
+        // 1. Orbital swirl + gentle radial spring + playful pointer nudge
+        for (let i = 0; i < n; i++) {
+          const b = ORBIT_BODIES[i];
+          b.t += 1;
+          const dxC = b.x - 380;
+          const dyC = b.y - 220;
+          const ang = Math.atan2(dyC, dxC);
+
+          // Target elliptical radius with slight breathing so inner & outer rings interact naturally
+          const targetRx = b.rxBase + Math.sin(b.t * b.wobbleFreq + b.phase) * 16;
+          const targetRy = b.ryBase + Math.cos(b.t * b.wobbleFreq + b.phase) * 12;
+          const tx = 380 + Math.cos(ang) * targetRx;
+          const ty = 220 + Math.sin(ang) * targetRy;
+
+          // Spring toward orbital band
+          b.vx += (tx - b.x) * 0.0045;
+          b.vy += (ty - b.y) * 0.0045;
+
+          // Tangential orbital swirl
+          const tangX = -Math.sin(ang) * b.dir;
+          const tangY = Math.cos(ang) * b.dir;
+          b.vx += tangX * (b.speed * 0.085);
+          b.vy += tangY * (b.speed * 0.055);
+
+          // Playable mouse cursor repulsion
+          if (SOLAR_POINTER.active) {
+            const pdx = b.x - SOLAR_POINTER.x;
+            const pdy = b.y - SOLAR_POINTER.y;
+            const pdist = Math.hypot(pdx, pdy);
+            if (pdist < 85 && pdist > 1) {
+              const push = ((85 - pdist) / 85) * 0.95;
+              b.vx += (pdx / pdist) * push;
+              b.vy += (pdy / pdist) * push;
+            }
+          }
+
+          // Damping & integrate
+          b.vx *= 0.94;
+          b.vy *= 0.94;
+          b.x += b.vx;
+          b.y += b.vy;
+
+          // Keep safely outside NCDP Sun Core (r=114 + margin) and inside viewport
+          const ndx = b.x - 380;
+          const ndy = b.y - 220;
+          const sunDist = Math.hypot(ndx, ndy) || 1;
+          if (sunDist < 152) {
+            b.x = 380 + (ndx / sunDist) * 152;
+            b.y = 220 + (ndy / sunDist) * 152;
+            b.vx += (ndx / sunDist) * 0.8;
+            b.vy += (ndy / sunDist) * 0.8;
+          }
+          if (b.x < 48)  { b.x = 48;  b.vx = Math.abs(b.vx) * 0.8; }
+          if (b.x > 712) { b.x = 712; b.vx = -Math.abs(b.vx) * 0.8; }
+          if (b.y < 28)  { b.y = 28;  b.vy = Math.abs(b.vy) * 0.8; }
+          if (b.y > 412) { b.y = 412; b.vy = -Math.abs(b.vy) * 0.8; }
+        }
+
+        // 2. Pair-to-Pair Direct Hit: Tiny Contact Spark + Elastic Push-Away ONLY when boxes touch
+        const hitW = 84;
+        const hitH = 36;
+        for (let i = 0; i < n; i++) {
+          for (let j = i + 1; j < n; j++) {
+            const a = ORBIT_BODIES[i];
+            const b = ORBIT_BODIES[j];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            if (Math.abs(dx) < hitW && Math.abs(dy) < hitH) {
+              const dist = Math.hypot(dx, dy) || 1;
+              const nx = dx / dist;
+              const ny = dy / dist;
+              // Elastic repulsion impulse pushing both pairs away
+              const impulse = 2.4;
+              a.vx -= nx * impulse;
+              a.vy -= ny * impulse;
+              b.vx += nx * impulse;
+              b.vy += ny * impulse;
+              // Slight instant separation so boxes never overlap
+              a.x -= nx * 3.5;
+              a.y -= ny * 2.5;
+              b.x += nx * 3.5;
+              b.y += ny * 2.5;
+
+              // Trigger tiny contact spark ONLY on actual hit (with 650ms cooldown)
+              const key = `${i}-${j}`;
+              if (!PAIR_SPARK_COOLDOWN[key] || (nowMs - PAIR_SPARK_COOLDOWN[key]) > 650) {
+                PAIR_SPARK_COOLDOWN[key] = nowMs;
+                spawnElectricSpark(a.x, a.y, b.x, b.y);
+              }
+            }
+          }
+        }
+
+        // 3. Apply transforms to SVG nodes & arcs
+        for (let i = 0; i < n; i++) {
+          const b = ORBIT_BODIES[i];
+          const x = b.x, y = b.y;
+          const ang = Math.atan2(y - 220, x - 380);
+          const dist = Math.hypot(x - 380, y - 220);
+
+          const node = document.getElementById(`orbit-node-${i}`);
+          const arc  = document.getElementById(`orbit-arc-${i}`);
+          const glow = document.getElementById(`orbit-glow-${i}`);
+          const dot  = document.getElementById(`orbit-dot-${i}`);
+          if (node) node.setAttribute('transform', `translate(${x.toFixed(1)}, ${y.toFixed(1)})`);
+          if (arc) {
+            const p = d.scanning_radar[i];
+            const overSp = p && p.spread_pips != null && p.spread_pips > 3.0;
+            const midAng = ang + (b.dir * 0.24);
+            const cx = 380 + Math.cos(midAng) * (dist * 0.52);
+            const cy = 220 + Math.sin(midAng) * (dist * 0.52);
+            arc.setAttribute('d', `M380,220 Q${cx.toFixed(1)},${cy.toFixed(1)} ${x.toFixed(1)},${y.toFixed(1)}`);
+            const locked = i === lockedSlot;
+            arc.setAttribute('stroke', overSp ? '#FB7185' : (locked ? '#FDE047' : (b.isOuter ? '#38BDF8' : '#7DD3FC')));
+            arc.setAttribute('stroke-width', locked || overSp ? '2.2' : '1.05');
+            arc.setAttribute('opacity', locked || overSp ? '0.92' : '0.42');
+          }
+          if (glow && dot) {
+            const p = d.scanning_radar[i];
+            const overSp = p && p.spread_pips != null && p.spread_pips > 3.0;
+            const locked = i === lockedSlot;
+            glow.setAttribute('r', locked || overSp ? '8' : '4.5');
+            glow.setAttribute('fill', overSp ? '#F43F5E' : (locked ? '#FDE047' : '#38BDF8'));
+            dot.setAttribute('r', locked || overSp ? '4' : '2.6');
+            dot.setAttribute('fill', overSp ? '#FDA4AF' : (locked ? '#FEF08A' : '#7DD3FC'));
+          }
+        }
+
+        // 4. Render & decay tiny contact sparks
+        const sparkLayer = document.getElementById('spark-layer');
+        if (sparkLayer) {
+          let sHtml = '';
+          for (let k = ACTIVE_SPARKS.length - 1; k >= 0; k--) {
+            const sp = ACTIVE_SPARKS[k];
+            sp.life -= 0.085;
+            if (sp.life <= 0) {
+              ACTIVE_SPARKS.splice(k, 1);
+              continue;
+            }
+            const op = sp.life.toFixed(2);
+            for (const bPts of sp.bolts) {
+              sHtml += `<polyline points="${bPts}" fill="none" stroke="#38BDF8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="${(sp.life * 0.55).toFixed(2)}"/>`;
+              sHtml += `<polyline points="${bPts}" fill="none" stroke="#E0F2FE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"/>`;
+            }
+            sHtml += `<circle cx="${sp.mx.toFixed(1)}" cy="${sp.my.toFixed(1)}" r="${(4.2 * sp.life).toFixed(1)}" fill="#FEF08A" opacity="${(sp.life * 0.8).toFixed(2)}"/>`;
+            for (const pt of sp.particles) {
+              pt.x += pt.vx;
+              pt.y += pt.vy;
+              pt.vx *= 0.88;
+              pt.vy *= 0.88;
+              sHtml += `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${(1.4 * sp.life).toFixed(1)}" fill="#FDE047" opacity="${op}"/>`;
+            }
+          }
+          sparkLayer.innerHTML = sHtml;
+        }
+      }
+      requestAnimationFrame(animateSunOrbits);
+    }
+
+    function openEA(id) {
+      if (!memberSession && !adminAuth) {
+        openEAGateModal(id);
+        return;
+      }
+      activeEAId = id;
+      btTab = '5y';
+      render(true);
+    }
+    function openOverview() { activeEAId = null; render(); }
+
+    function setMode(m) {
+      mode = 'midnight';
+      document.body.className = 'overflow-x-hidden body-midnight';
+      render();
+    }
+
+    function switchAccount(val) { currentAccount = Number(val); fetchLive(); fetchEquity(); }
+
+    function render(force = false) {
+      const ae = document.activeElement;
+      if (!force && ae && (ae.id === 'in-mem-name' || ae.id === 'in-mem-email' || ae.id === 'in-mem-pass' || ae.id === 'member-msg-input' || ae.id === 'admin-reply-input' || ae.id === 'admin-pin-input' || ae.id === 'adm-yt-url' || ae.id === 'adm-mql5-url' || ae.id === 'adm-price-lbl' || ae.id === 'adm-pitch-txt')) {
+        return; // don't wipe user input while typing
+      }
+      const d = liveState || FALLBACK;
+      document.getElementById('studio-root').innerHTML = activeEAId
+        ? renderEADetailPage(d, activeEAId)
+        : renderSolarOverview(d);
+    }
+
+    async function fetchEquity() {
+      try {
+        const res = await fetch(`${API_BASE}/api/equity?account=${currentAccount}&range=${eqRange}`);
+        if (res.ok) liveEquity = await res.json();
+      } catch {
+        liveEquity = null;
+      }
+      render();
+    }
+
+    async function fetchLive() {
+      const pill = document.getElementById('live-source-pill');
+      try {
+        const res = await fetch(`${API_BASE}/api/state?account=${currentAccount}`);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        liveState = await res.json();
+        pill.textContent = adminAuth ? `Live XM Feed · Acct ${currentAccount}` : 'Live Real XM Feed';
+        pill.className = 'hidden sm:inline text-[11px] text-emerald-300 font-mono';
+      } catch {
+        liveState = FALLBACK;
+        pill.textContent = 'Preview snapshot';
+        pill.className = 'hidden sm:inline text-[11px] text-amber-300 font-mono';
+      }
+      render();
+    }
+
+    function renderScanFeedLines(d, isDark) {
+      const pairs = d.scanning_radar.slice(0, 14);
+      if (!pairs.length || !d.eas.length) return '';
+      let html = '';
+      for (let k = 0; k < 6; k++) {
+        const idx = (lockIdx + k) % pairs.length;
+        const p = pairs[idx];
+        const ea = d.eas[(lockIdx + k) % d.eas.length];
+        const overSp = p.spread_pips != null && p.spread_pips > 3.0;
+        const isTop = k === 0;
+        html += `
+          <div class="rounded-md px-2 py-1 font-mono text-[10px] flex items-center justify-between gap-1.5 border ${
+            isTop
+              ? (isDark ? 'bg-amber-400/15 border-amber-300/40 text-amber-200 font-bold' : 'bg-amber-50 border-amber-300 text-amber-900 font-bold')
+              : (isDark ? 'bg-white/5 border-white/5 text-slate-300' : 'bg-sky-50/70 border-sky-100 text-slate-700')
+          }">
+            <span class="truncate">${isTop ? '☀ ' : '▸ '}${ea.short_name} · <strong>${p.symbol}</strong></span>
+            <span class="shrink-0 tabular ${overSp ? 'text-rose-400 font-bold' : (isTop ? (isDark ? 'text-amber-300' : 'text-amber-700') : (isDark ? 'text-sky-300' : 'text-sky-700'))}">
+              ${p.bid != null ? p.bid.toFixed(p.digits || 5) : '—'} (${p.spread_pips != null ? p.spread_pips.toFixed(1)+'p' : '—'})
+            </span>
+          </div>`;
+      }
+      return html;
+    }
+
+    // Update live scan feed lines every 2.5s without rebuilding the whole DOM
+    setInterval(() => {
+      lockIdx++;
+      const el = document.getElementById('ncdp-scan-feed');
+      const d = liveState || FALLBACK;
+      if (el) {
+        el.innerHTML = renderScanFeedLines(d, mode === 'midnight');
+      }
+    }, 2500);
+
+    setMode('midnight');
+    syncAdminHeaderControls();
+    updateMemberUI();
+    updateHeaderPortfolioRating();
+    fetchLive();
+    fetchEquity();
+    fetchMembersAndRatings();
+    fetchEALinks();
+    setInterval(fetchLive, 5000);
+    setInterval(fetchEquity, 15000);
+    setInterval(fetchMembersAndRatings, 15000);
+    requestAnimationFrame(animateSunOrbits);
+  </script>
+</body>
+</html>

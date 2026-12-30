@@ -1,0 +1,1839 @@
+r"""
+XM Sky Glass Command Center — Local FastAPI + WebSocket + SQLite Backend
+Monitors Common\Files\xm_dashboard\ (isolated from mt4_tv_bridge\orders.json)
+and serves live XM portfolio, 6-EA scanner telemetry, 2027+ equity curve, and CSV exports.
+"""
+
+import asyncio
+import base64
+import csv
+import hashlib
+import hmac
+import io
+import json
+import os
+import secrets
+import smtplib
+import sqlite3
+import threading
+import time
+from collections import defaultdict, deque
+from email.message import EmailMessage
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Set
+
+from fastapi import FastAPI, Header, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+
+# ==================== PATHS & CONSTANTS ====================
+BASE_DIR = Path(__file__).resolve().parent.parent
+PUBLIC_DIR = Path(__file__).resolve().parent
+DATA_DIR_ENV = os.environ.get("EA_UNIVERSE_DATA_DIR", "").strip()
+if DATA_DIR_ENV:
+    DATA_DIR = Path(DATA_DIR_ENV)
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    BACKEND_DIR = DATA_DIR
+else:
+    BACKEND_DIR = BASE_DIR / "backend"
+    BACKEND_DIR.mkdir(parents=True, exist_ok=True)
+
+FRONTEND_DIST = BASE_DIR / "frontend" / "dist"
+EA_UNIVERSE_DIR = PUBLIC_DIR
+BACKTESTS_DIR = (PUBLIC_DIR / "backtests") if (PUBLIC_DIR / "backtests").exists() else (BASE_DIR / "redesign_drafts" / "backtests")
+DB_PATH = BACKEND_DIR / "xm_dashboard.db"
+SMTP_CONFIG_PATH = BACKEND_DIR / "smtp_config.json"
+SESSION_SECRET_PATH = BACKEND_DIR / ".session_secret"
+INGEST_KEY_PATH = BACKEND_DIR / ".ingest_key"
+ADMIN_CONTACT_EMAIL = os.environ.get("EA_UNIVERSE_ADMIN_EMAIL", "ncdpkt@gmail.com").strip()
+ADMIN_TOKEN_TTL_SEC = 86400  # 24 hours
+
+
+def _get_ingest_key() -> str:
+    env_k = os.environ.get("EA_UNIVERSE_INGEST_KEY", "").strip()
+    if env_k:
+        return env_k
+    if INGEST_KEY_PATH.exists():
+        try:
+            raw = INGEST_KEY_PATH.read_text(encoding="utf-8").strip()
+            if len(raw) >= 16:
+                return raw
+        except Exception:
+            pass
+    new_k = secrets.token_hex(24)
+    try:
+        INGEST_KEY_PATH.write_text(new_k, encoding="utf-8")
+    except Exception:
+        pass
+    return new_k
+
+
+INGEST_KEY = _get_ingest_key()
+
+
+def _get_session_secret() -> bytes:
+    env_sec = os.environ.get("EA_UNIVERSE_SESSION_SECRET", "").strip()
+    if env_sec:
+        return env_sec.encode("utf-8")
+    if SESSION_SECRET_PATH.exists():
+        try:
+            raw = SESSION_SECRET_PATH.read_text(encoding="utf-8").strip()
+            if len(raw) >= 32:
+                return raw.encode("utf-8")
+        except Exception:
+            pass
+    new_sec = secrets.token_hex(32)
+    try:
+        SESSION_SECRET_PATH.write_text(new_sec, encoding="utf-8")
+    except Exception:
+        pass
+    return new_sec.encode("utf-8")
+
+
+SESSION_SECRET = _get_session_secret()
+
+
+def _create_admin_token(username: str) -> str:
+    exp = int(time.time()) + ADMIN_TOKEN_TTL_SEC
+    payload_str = f"{username.strip().lower()}:{exp}:{secrets.token_hex(8)}"
+    payload_b64 = base64.urlsafe_b64encode(payload_str.encode("utf-8")).decode("ascii").rstrip("=")
+    sig = hmac.new(SESSION_SECRET, payload_b64.encode("ascii"), hashlib.sha256).hexdigest()
+    return f"{payload_b64}.{sig}"
+
+
+def _verify_admin_token(auth_header: str) -> Optional[str]:
+    if not auth_header:
+        return None
+    parts = auth_header.strip().split(" ", 1)
+    token = parts[1].strip() if len(parts) == 2 and parts[0].lower() == "bearer" else auth_header.strip()
+    if "." not in token:
+        return None
+    payload_b64, sig = token.rsplit(".", 1)
+    expected = hmac.new(SESSION_SECRET, payload_b64.encode("ascii"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig, expected):
+        return None
+    try:
+        pad = "=" * (-len(payload_b64) % 4)
+        decoded = base64.urlsafe_b64decode(payload_b64 + pad).decode("utf-8")
+        username, exp_s, _nonce = decoded.split(":", 2)
+        if int(time.time()) > int(exp_s):
+            return None
+        return username
+    except Exception:
+        return None
+
+
+# Simple thread-safe sliding-window IP rate limiter
+_RATE_LOCK = threading.Lock()
+_RATE_BUCKETS: Dict[str, deque] = defaultdict(deque)
+
+
+def _client_ip(request: Request) -> str:
+    cf_ip = request.headers.get("cf-connecting-ip")
+    if cf_ip:
+        return cf_ip.strip()
+    xff = request.headers.get("x-forwarded-for")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _check_rate_limit(bucket: str, ip: str, limit: int, window_sec: int = 900) -> bool:
+    key = f"{bucket}:{ip}"
+    now = time.time()
+    with _RATE_LOCK:
+        dq = _RATE_BUCKETS[key]
+        while dq and (now - dq[0]) > window_sec:
+            dq.popleft()
+        if len(dq) >= limit:
+            return False
+        dq.append(now)
+        return True
+
+
+def _load_smtp_config() -> Dict[str, Any]:
+    cfg: Dict[str, Any] = {
+        "enabled": True,
+        "gmail_address": ADMIN_CONTACT_EMAIL,
+        "app_password": os.environ.get("EA_UNIVERSE_GMAIL_APP_PASSWORD", "").strip(),
+        "notify_to": ADMIN_CONTACT_EMAIL,
+        "email_member_on_reply": True,
+    }
+    if SMTP_CONFIG_PATH.exists():
+        try:
+            raw = json.loads(SMTP_CONFIG_PATH.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                cfg.update({k: v for k, v in raw.items() if v is not None})
+        except Exception:
+            pass
+    cfg["app_password"] = str(cfg.get("app_password", "")).replace(" ", "").strip()
+    return cfg
+
+
+def _send_gmail_sync(to_email: str, subject: str, body: str, reply_to: str = "") -> tuple[bool, str]:
+    cfg = _load_smtp_config()
+    if not cfg.get("enabled", True):
+        return False, "SMTP disabled in smtp_config.json"
+    gmail_addr = str(cfg.get("gmail_address", ADMIN_CONTACT_EMAIL)).strip()
+    app_pw = str(cfg.get("app_password", "")).strip()
+    if not gmail_addr or not app_pw or app_pw.startswith("PASTE_"):
+        return False, "Gmail App Password not configured yet in backend/smtp_config.json"
+    try:
+        msg = EmailMessage()
+        msg["From"] = f"EA Universe <{gmail_addr}>"
+        msg["To"] = to_email
+        msg["Subject"] = subject
+        if reply_to:
+            msg["Reply-To"] = reply_to
+        msg.set_content(body)
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15) as smtp:
+            smtp.login(gmail_addr, app_pw)
+            smtp.send_message(msg)
+        return True, "Sent"
+    except Exception as exc:
+        return False, str(exc)
+
+
+def _send_gmail_async(to_email: str, subject: str, body: str, reply_to: str = "") -> None:
+    threading.Thread(
+        target=_send_gmail_sync,
+        args=(to_email, subject, body, reply_to),
+        daemon=True,
+    ).start()
+
+if DATA_DIR_ENV:
+    TELEMETRY_DIR = Path(DATA_DIR_ENV) / "telemetry"
+else:
+    APPDATA = os.environ.get("APPDATA", r"C:\Users\User\AppData\Roaming")
+    COMMON_FILES = Path(APPDATA) / "MetaQuotes" / "Terminal" / "Common" / "Files"
+    TELEMETRY_DIR = COMMON_FILES / "xm_dashboard"
+TELEMETRY_DIR.mkdir(parents=True, exist_ok=True)
+
+BKK_TZ = timezone(timedelta(hours=7))
+DEFAULT_ACCOUNT = 2631655
+# Jan 1, 2027 00:00:00 Asia/Bangkok (GMT+7) -> 2026-12-31 17:00:00 UTC
+ANCHOR_2027_UTC = int(datetime(2027, 1, 1, 0, 0, 0, tzinfo=BKK_TZ).timestamp())
+
+G8_14_PAIRS = [
+    "EURUSD.", "GBPUSD.", "USDJPY.", "AUDUSD.", "USDCAD.",
+    "EURJPY.", "GBPJPY.", "AUDJPY.", "CADJPY.",
+    "CHFJPY.", "EURNZD.", "GBPAUD.", "GBPNZD.", "NZDJPY.",
+]
+
+# Canonical 8-EA Portfolio Registry (Active KT Profile)
+EA_REGISTRY: List[Dict[str, Any]] = [
+    {
+        "id": "chronos_apex_ft",
+        "slot": 1,
+        "preset": "ChronosApex_Flagship_FullThrottle.set",
+        "name": "Chronos Apex Flagship",
+        "short_name": "ChronosApex FT",
+        "ea_family": "ChronosApex_EA",
+        "recommended": True,
+        "pair": "MULTI-14 (EURUSD.)",
+        "timeframe": "H1",
+        "strategy_type": "Hydra 8-Spread Stat-Arb + AQR",
+        "magic_min": 202701000,
+        "magic_max": 202701999,
+        "primary_magic": 202701000,
+        "risk_label": "3.6% Hydra / AQR",
+        "scanning_pairs": G8_14_PAIRS,
+    },
+    {
+        "id": "apex_singularity_mv",
+        "slot": 2,
+        "preset": "ApexSingularity_MaxVelocity_Flagship.set",
+        "name": "Apex Singularity MaxVelocity",
+        "short_name": "ApexSingularity",
+        "ea_family": "ApexSingularity_EA",
+        "recommended": True,
+        "pair": "MULTI-14 (EURUSD.)",
+        "timeframe": "H3-H8 (10-Eng)",
+        "strategy_type": "9-Slot Kalman/OLS/FIX + 3-Leg FX Butterfly",
+        "magic_min": 202731000,
+        "magic_max": 202733999,
+        "primary_magic": 202731000,
+        "risk_label": "5.0% Stat-Arb / 5.2% BF1",
+        "scanning_pairs": G8_14_PAIRS,
+    },
+    {
+        "id": "g8vv_fullcomp",
+        "slot": 3,
+        "preset": "G8VV_FullThrottle_Compound.set",
+        "name": "G8 Velocity Vault FullComp",
+        "short_name": "G8VV FullComp",
+        "ea_family": "G8VelocityVault_EA",
+        "recommended": True,
+        "pair": "MULTI-14 (EURUSD.)",
+        "timeframe": "H4",
+        "strategy_type": "G8 Strength + Stat-Arb Compound",
+        "magic_min": 202695000,
+        "magic_max": 202696999,
+        "primary_magic": 202696000,
+        "risk_label": "5.2% EngA / StatB",
+        "scanning_pairs": G8_14_PAIRS,
+    },
+    {
+        "id": "omega_velocity_sprint",
+        "slot": 4,
+        "preset": "OmegaVelocity_Sprint.set",
+        "name": "Omega Velocity Sprint",
+        "short_name": "OmegaVelocity",
+        "ea_family": "OmegaVelocity_EA",
+        "recommended": True,
+        "pair": "MULTI-14 (EURUSD.)",
+        "timeframe": "H1",
+        "strategy_type": "FX-VIX + Stat-Arb + G8 Carry",
+        "magic_min": 202721000,
+        "magic_max": 202721999,
+        "primary_magic": 202721000,
+        "risk_label": "FX-VIX Regime Engine",
+        "scanning_pairs": G8_14_PAIRS,
+    },
+    {
+        "id": "apex_usdjpy_h4",
+        "slot": 5,
+        "preset": "ApexTrendBO_USDJPY_H4_Calmar.set",
+        "name": "Apex Trend Breakout",
+        "short_name": "ApexTrendBO",
+        "ea_family": "ApexTrendBreakout_EA",
+        "recommended": True,
+        "pair": "USDJPY.",
+        "timeframe": "H4",
+        "strategy_type": "Donchian Trend + Pyramid",
+        "magic_min": 202670001,
+        "magic_max": 202670001,
+        "primary_magic": 202670001,
+        "risk_label": "4.5% | Max 2 Legs",
+        "scanning_pairs": ["USDJPY."],
+    },
+    {
+        "id": "kinetic_apex_ms",
+        "slot": 6,
+        "preset": "KineticApex_MaxSprint_Flagship.set",
+        "name": "Kinetic Apex MaxSprint",
+        "short_name": "KineticApex MS",
+        "ea_family": "KineticApex_EA",
+        "recommended": True,
+        "pair": "MULTI-14 (EURUSD.)",
+        "timeframe": "H1/H4-H8",
+        "strategy_type": "Kalman 8-Slot + Carry-Crisis Escalator",
+        "magic_min": 202711000,
+        "magic_max": 202713999,
+        "primary_magic": 202711000,
+        "risk_label": "4.6% Kalman / 4.0% Carry-Esc",
+        "scanning_pairs": G8_14_PAIRS,
+    },
+    {
+        "id": "pulse_usdjpy_m15",
+        "slot": 7,
+        "preset": "PulseSniper_USDJPY_M15_Sprint.set",
+        "name": "Pulse Sniper USDJPY",
+        "short_name": "PulseSniper UJ",
+        "ea_family": "PulseSniper_EA",
+        "recommended": True,
+        "pair": "USDJPY.",
+        "timeframe": "M15+H4",
+        "strategy_type": "Dual Trend + M15 Snapback",
+        "magic_min": 202690100,
+        "magic_max": 202690109,
+        "primary_magic": 202690100,
+        "risk_label": "Trend + M15 Snapback",
+        "scanning_pairs": ["USDJPY."],
+    },
+    {
+        "id": "hv_usdjpy_h4",
+        "slot": 8,
+        "preset": "HV_USDJPY_H4_Donchian.set",
+        "name": "HyperVelocity Donchian",
+        "short_name": "HV Donchian UJ",
+        "ea_family": "HyperVelocity_EA",
+        "recommended": False,
+        "pair": "USDJPY.",
+        "timeframe": "H4",
+        "strategy_type": "Donchian Breakout + Pyramid",
+        "magic_min": 202680001,
+        "magic_max": 202680001,
+        "primary_magic": 202680001,
+        "risk_label": "3.5% | Max 2 Legs",
+        "scanning_pairs": ["USDJPY."],
+    },
+]
+
+
+def map_magic_to_ea(magic: int) -> Optional[Dict[str, Any]]:
+    for ea in EA_REGISTRY:
+        if ea["magic_min"] <= magic <= ea["magic_max"]:
+            return ea
+    return None
+
+
+def ts_to_bkk(ts: int) -> str:
+    return datetime.fromtimestamp(ts, tz=BKK_TZ).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def read_json_safe(path: Path) -> Optional[Dict[str, Any]]:
+    try:
+        if not path.exists():
+            return None
+        raw = path.read_text(encoding="utf-8", errors="ignore").strip()
+        if not raw:
+            return None
+        return json.loads(raw)
+    except Exception:
+        return None
+
+
+# ==================== SQLITE STORAGE ====================
+def init_db() -> None:
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS equity_snapshots (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            account INTEGER NOT NULL,
+            ts INTEGER NOT NULL,
+            bkk_time TEXT NOT NULL,
+            balance REAL NOT NULL,
+            equity REAL NOT NULL,
+            floating_pl REAL NOT NULL,
+            margin_level REAL NOT NULL,
+            open_count INTEGER NOT NULL
+        )
+        """
+    )
+    cur.execute(
+        "CREATE INDEX IF NOT EXISTS idx_eq_acct_ts ON equity_snapshots(account, ts)"
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS activity_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            account INTEGER NOT NULL,
+            ts INTEGER NOT NULL,
+            bkk_time TEXT NOT NULL,
+            category TEXT NOT NULL,
+            severity TEXT NOT NULL,
+            ea_id TEXT,
+            ea_name TEXT,
+            symbol TEXT,
+            title TEXT NOT NULL,
+            details TEXT
+        )
+        """
+    )
+    cur.execute(
+        "CREATE INDEX IF NOT EXISTS idx_ev_acct_ts ON activity_events(account, ts DESC)"
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS members (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            email TEXT NOT NULL UNIQUE,
+            passcode_hash TEXT DEFAULT '',
+            joined_ts INTEGER NOT NULL,
+            joined_bkk TEXT NOT NULL
+        )
+        """
+    )
+    # Migrate existing members table if passcode_hash column doesn't exist yet
+    cols = [r[1] for r in cur.execute("PRAGMA table_info(members)").fetchall()]
+    if "passcode_hash" not in cols:
+        cur.execute("ALTER TABLE members ADD COLUMN passcode_hash TEXT DEFAULT ''")
+
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS member_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            member_id INTEGER NOT NULL,
+            sender TEXT NOT NULL CHECK(sender IN ('member', 'admin')),
+            message TEXT NOT NULL,
+            created_ts INTEGER NOT NULL,
+            created_bkk TEXT NOT NULL,
+            FOREIGN KEY (member_id) REFERENCES members(id)
+        )
+        """
+    )
+    cur.execute(
+        "CREATE INDEX IF NOT EXISTS idx_msg_member ON member_messages(member_id, id ASC)"
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS ea_ratings (
+            ea_id TEXT NOT NULL,
+            voter_id TEXT NOT NULL,
+            stars INTEGER NOT NULL CHECK(stars >= 1 AND stars <= 5),
+            updated_ts INTEGER NOT NULL,
+            PRIMARY KEY (ea_id, voter_id)
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS ea_links (
+            ea_id TEXT PRIMARY KEY,
+            youtube_url TEXT DEFAULT '',
+            mql5_url TEXT DEFAULT '',
+            price_label TEXT DEFAULT '',
+            pitch TEXT DEFAULT '',
+            updated_ts INTEGER NOT NULL
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS admin_auth (
+            username TEXT PRIMARY KEY,
+            password_hash TEXT NOT NULL,
+            updated_ts INTEGER NOT NULL
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS password_resets (
+            target_type TEXT NOT NULL,
+            target_key TEXT NOT NULL,
+            code_hash TEXT NOT NULL,
+            expires_ts INTEGER NOT NULL,
+            PRIMARY KEY (target_type, target_key)
+        )
+        """
+    )
+    # Seed default admin account if not present
+    adm_cnt = cur.execute("SELECT COUNT(*) FROM admin_auth").fetchone()[0]
+    if adm_cnt == 0:
+        default_adm_pw = os.environ.get("EA_UNIVERSE_ADMIN_PASSWORD", "kitichai2027")
+        cur.execute(
+            "INSERT INTO admin_auth (username, password_hash, updated_ts) VALUES (?, ?, ?)",
+            ("admin", hashlib.sha256(("eau_salt_2027:" + default_adm_pw).encode("utf-8")).hexdigest(), int(time.time())),
+        )
+    conn.commit()
+    conn.close()
+
+
+def insert_equity_snapshot(
+    account: int, ts: int, balance: float, equity: float, floating_pl: float, margin_level: float, open_count: int
+) -> None:
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute(
+        """
+        INSERT INTO equity_snapshots (account, ts, bkk_time, balance, equity, floating_pl, margin_level, open_count)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (account, ts, ts_to_bkk(ts), round(balance, 2), round(equity, 2), round(floating_pl, 2), round(margin_level, 2), open_count),
+    )
+    conn.commit()
+    conn.close()
+
+
+def insert_activity_event(
+    account: int,
+    ts: int,
+    category: str,
+    severity: str,
+    ea_id: str,
+    ea_name: str,
+    symbol: str,
+    title: str,
+    details: str = "",
+) -> None:
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute(
+        """
+        INSERT INTO activity_events (account, ts, bkk_time, category, severity, ea_id, ea_name, symbol, title, details)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (account, ts, ts_to_bkk(ts), category, severity, ea_id, ea_name, symbol, title, details),
+    )
+    conn.commit()
+    conn.close()
+
+
+# ==================== STATE & TRACKER ====================
+class TelemetryTracker:
+    def __init__(self) -> None:
+        self.last_eq_save: Dict[int, int] = {}
+        self.last_eq_sig: Dict[int, tuple] = {}
+        self.last_open_tickets: Dict[int, Dict[int, Dict[str, Any]]] = {}
+        self.last_ea_state: Dict[str, Dict[str, Any]] = {}
+        self.ws_clients: Set[WebSocket] = set()
+        self.last_broadcast_sig: str = ""
+
+    def discover_accounts(self) -> List[Dict[str, Any]]:
+        accounts: Dict[int, Dict[str, Any]] = {}
+        if TELEMETRY_DIR.exists():
+            for f in TELEMETRY_DIR.glob("portfolio_*.json"):
+                data = read_json_safe(f)
+                if not data or "account" not in data:
+                    continue
+                acc = data["account"]
+                num = int(acc.get("account_number", 0))
+                if num > 0:
+                    accounts[num] = {
+                        "account_number": num,
+                        "server": acc.get("server", "XM Global"),
+                        "broker": acc.get("broker", "XM Global Limited"),
+                        "currency": acc.get("currency", "USD"),
+                        "is_demo": bool(acc.get("is_demo", False)),
+                        "updated_at": int(data.get("updated_at", 0)),
+                        "is_default": num == DEFAULT_ACCOUNT,
+                    }
+        if DEFAULT_ACCOUNT not in accounts:
+            accounts[DEFAULT_ACCOUNT] = {
+                "account_number": DEFAULT_ACCOUNT,
+                "server": "XMGlobal-Real 10",
+                "broker": "XM Global Limited",
+                "currency": "USD",
+                "is_demo": False,
+                "updated_at": 0,
+                "is_default": True,
+            }
+        # Put default account first
+        return sorted(accounts.values(), key=lambda x: (not x["is_default"], x["account_number"]))
+
+    def build_state(self, account: int) -> Dict[str, Any]:
+        now = int(time.time())
+        now_bkk = ts_to_bkk(now)
+        port_path = TELEMETRY_DIR / f"portfolio_{account}.json"
+        port = read_json_safe(port_path) or {}
+
+        acc_info = port.get("account") or {
+            "account_number": account,
+            "name": "XM Global Real",
+            "broker": "XM Global Limited",
+            "server": "XMGlobal-Real 10" if account == DEFAULT_ACCOUNT else "XM Global",
+            "currency": "USD",
+            "balance": 0.0,
+            "equity": 0.0,
+            "profit": 0.0,
+            "margin": 0.0,
+            "free_margin": 0.0,
+            "margin_level": 0.0,
+            "leverage": 500,
+            "is_demo": False,
+            "bkk_time": now_bkk,
+            "broker_time": "",
+        }
+        port_updated = int(port.get("updated_at", 0))
+        port_online = port_updated > 0 and (now - port_updated) <= 20
+
+        open_orders_raw = port.get("open_orders") or []
+        closed_orders_raw = port.get("closed_orders") or []
+        pair_quotes = port.get("pair_quotes") or []
+        open_charts = port.get("open_charts") or []
+        broker_gmt_offset = int(port.get("broker_gmt_offset", 2))
+
+        # Enrich open orders with EA metadata
+        open_orders = []
+        ea_open_map: Dict[str, List[Dict[str, Any]]] = {ea["id"]: [] for ea in EA_REGISTRY}
+        for o in open_orders_raw:
+            magic = int(o.get("magic", 0))
+            ea = map_magic_to_ea(magic)
+            enriched = dict(o)
+            enriched["ea_id"] = ea["id"] if ea else "other"
+            enriched["ea_name"] = ea["short_name"] if ea else ("Manual" if magic == 0 else f"Magic {magic}")
+            enriched["recommended"] = ea["recommended"] if ea else False
+            open_ts_utc = int(o.get("open_time", 0)) - broker_gmt_offset * 3600
+            enriched["open_time_bkk"] = ts_to_bkk(open_ts_utc) if o.get("open_time") else ""
+            open_orders.append(enriched)
+            if ea:
+                ea_open_map[ea["id"]].append(enriched)
+
+        # Enrich closed orders & compute per-EA stats (both All-Time and 2027+)
+        closed_orders = []
+        ea_stats: Dict[str, Dict[str, Any]] = {
+            ea["id"]: {
+                "trades": 0, "wins": 0, "losses": 0, "net_pl": 0.0,
+                "gross_win": 0.0, "gross_loss": 0.0,
+                "trades_2027": 0, "wins_2027": 0, "net_pl_2027": 0.0,
+            }
+            for ea in EA_REGISTRY
+        }
+
+        today_bkk_start = int(
+            datetime.now(BKK_TZ).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+        )
+        today_realized_pl = 0.0
+        realized_2027_pl = 0.0
+
+        for c in closed_orders_raw:
+            magic = int(c.get("magic", 0))
+            ea = map_magic_to_ea(magic)
+            close_ts_utc = int(c.get("close_time", 0)) - broker_gmt_offset * 3600
+            open_ts_utc = int(c.get("open_time", 0)) - broker_gmt_offset * 3600
+            net_pl = float(c.get("net_profit", c.get("profit", 0.0)))
+
+            enriched = dict(c)
+            enriched["ea_id"] = ea["id"] if ea else "other"
+            enriched["ea_name"] = ea["short_name"] if ea else ("Manual" if magic == 0 else f"Magic {magic}")
+            enriched["open_time_bkk"] = ts_to_bkk(open_ts_utc) if c.get("open_time") else ""
+            enriched["close_time_bkk"] = ts_to_bkk(close_ts_utc) if c.get("close_time") else ""
+            enriched["close_ts_utc"] = close_ts_utc
+            enriched["is_2027"] = close_ts_utc >= ANCHOR_2027_UTC
+            closed_orders.append(enriched)
+
+            if close_ts_utc >= today_bkk_start:
+                today_realized_pl += net_pl
+            if close_ts_utc >= ANCHOR_2027_UTC:
+                realized_2027_pl += net_pl
+
+            if ea:
+                st = ea_stats[ea["id"]]
+                st["trades"] += 1
+                st["net_pl"] += net_pl
+                if net_pl >= 0:
+                    st["wins"] += 1
+                    st["gross_win"] += net_pl
+                else:
+                    st["losses"] += 1
+                    st["gross_loss"] += abs(net_pl)
+                if close_ts_utc >= ANCHOR_2027_UTC:
+                    st["trades_2027"] += 1
+                    st["net_pl_2027"] += net_pl
+                    if net_pl >= 0:
+                        st["wins_2027"] += 1
+
+        # Load EA live telemetry files
+        ea_cards = []
+        active_scanning_pairs: Dict[str, Dict[str, Any]] = {}
+        g8_telemetry: Optional[Dict[str, Any]] = None
+        next_news_text = "None scheduled"
+        live_ea_count = 0
+        hwm_max = float(acc_info.get("balance", 0.0))
+        worst_dd_pct = 0.0
+
+        # Detect account symbol suffix (e.g. '.' for Real, '#' for Demo) from live quotes/charts
+        acct_suffix = "."
+        sample_syms = [c.get("symbol", "") for c in open_charts if c.get("symbol")] + [
+            q.get("symbol", "") for q in pair_quotes if q.get("symbol")
+        ]
+        for s in sample_syms:
+            if len(s) > 6:
+                acct_suffix = s[6:]
+                break
+
+        for reg in EA_REGISTRY:
+            ea_file = TELEMETRY_DIR / f"ea_{account}_{reg['primary_magic']}.json"
+            tel = read_json_safe(ea_file)
+            tel_updated = 0
+            if tel:
+                tel_updated = int(tel.get("updated_at", 0))
+                if tel_updated == 0 and ea_file.exists():
+                    tel_updated = int(ea_file.stat().st_mtime)
+            is_live = tel_updated > 0 and (now - tel_updated) <= 60
+            has_snap = tel is not None and tel_updated > 0
+            if is_live:
+                live_ea_count += 1
+
+            my_open = ea_open_map[reg["id"]]
+            floating_pl = round(sum(float(x.get("net_profit", 0.0)) for x in my_open), 2)
+            st = ea_stats[reg["id"]]
+            win_rate = round((st["wins"] / st["trades"] * 100.0), 1) if st["trades"] > 0 else 0.0
+            pf = round((st["gross_win"] / st["gross_loss"]), 2) if st["gross_loss"] > 0 else (9.99 if st["gross_win"] > 0 else 0.0)
+
+            tel_open_cnt = 0
+            if has_snap and tel:
+                if "open_count" in tel:
+                    tel_open_cnt = int(tel.get("open_count", 0))
+                elif "open_stat" in tel or "open_fxvix" in tel or "open_g8" in tel:
+                    tel_open_cnt = int(tel.get("open_stat", 0)) + int(tel.get("open_fxvix", 0)) + int(tel.get("open_g8", 0))
+
+            effective_open = max(len(my_open), tel_open_cnt)
+            if has_snap and tel:
+                if "status" in tel:
+                    status_str = str(tel["status"])
+                elif effective_open > 0:
+                    status_str = f"IN POSITION ({tel.get('regime', 'ACTIVE')})"
+                else:
+                    status_str = f"READY / {tel.get('regime', 'MONITORING')}"
+            else:
+                status_str = "WAITING FOR HEARTBEAT"
+
+            if has_snap and tel:
+                if "trend_text" in tel:
+                    trend_text = str(tel["trend_text"])
+                elif "regime" in tel:
+                    vix_v = float(tel.get("fx_vix", 0.0))
+                    trend_text = f"{tel['regime']} | FX-VIX {vix_v:.3f} | Stat:{tel.get('open_stat',0)} VIX:{tel.get('open_fxvix',0)} G8:{tel.get('open_g8',0)}"
+                else:
+                    trend_text = "Awaiting live scan..."
+            else:
+                trend_text = "Awaiting EA heartbeat..."
+
+            is_scanning = bool(tel.get("is_scanning", True)) if is_live else False
+            default_pairs = [p[:-1] + acct_suffix if p.endswith(".") else p for p in reg["scanning_pairs"]]
+            scanning_pairs = (tel.get("scanning_pairs") if (tel and tel.get("scanning_pairs")) else default_pairs)
+            display_pair = reg["pair"].replace(".", acct_suffix) if acct_suffix != "." else reg["pair"]
+
+            hwm_val = float(tel.get("hwm_equity", tel.get("hwm", 0.0))) if has_snap and tel else 0.0
+            dd_val = float(tel.get("max_dd_pct", tel.get("dd_pct", 0.0))) if has_snap and tel else 0.0
+
+            if has_snap and tel:
+                if hwm_val > hwm_max:
+                    hwm_max = hwm_val
+                if dd_val > worst_dd_pct:
+                    worst_dd_pct = dd_val
+                nt = str(tel.get("news_text", "")).strip()
+                if nt and nt.lower() not in ("none", "none scheduled", "clear", "clear (none upcoming)", "clear (no events loaded)"):
+                    next_news_text = nt
+
+            card = {
+                **reg,
+                "pair": display_pair,
+                "is_live": is_live,
+                "updated_at": tel_updated,
+                "updated_bkk": ts_to_bkk(tel_updated) if tel_updated > 0 else "",
+                "status": status_str,
+                "is_scanning": is_scanning,
+                "trend_text": trend_text,
+                "armed_long": bool(tel.get("armed_long", False)) if has_snap and tel else False,
+                "armed_short": bool(tel.get("armed_short", False)) if has_snap and tel else False,
+                "adx": tel.get("adx") if has_snap and tel else None,
+                "atr_pips": tel.get("atr_pips") if has_snap and tel else None,
+                "rsi2": tel.get("rsi2") if has_snap and tel else None,
+                "mode_tag": (tel.get("mode_tag") or tel.get("engine") or tel.get("regime")) if has_snap and tel else reg["strategy_type"],
+                "open_count": effective_open,
+                "floating_pl": floating_pl,
+                "daily_pl_pct": float(tel.get("daily_pl_pct", 0.0)) if has_snap and tel else 0.0,
+                "daily_cb_pct": float(tel.get("daily_cb_pct", 5.0)) if has_snap and tel else 5.0,
+                "max_dd_pct": dd_val,
+                "max_dd_limit_pct": float(tel.get("max_dd_limit_pct", 28.0)) if has_snap and tel else 28.0,
+                "hwm_equity": hwm_val,
+                "spread_pips": float(tel.get("spread_pips", 0.0)) if has_snap and tel else 0.0,
+                "max_spread_pips": float(tel.get("max_spread_pips", 3.0)) if has_snap and tel else 3.0,
+                "news_text": tel.get("news_text", "None scheduled") if has_snap and tel else "—",
+                "news_paused": bool(tel.get("news_paused", False)) if has_snap and tel else False,
+                "scanning_pairs": scanning_pairs,
+                "stats": {
+                    "trades": st["trades"],
+                    "wins": st["wins"],
+                    "losses": st["losses"],
+                    "win_rate": win_rate,
+                    "profit_factor": pf,
+                    "net_pl": round(st["net_pl"], 2),
+                    "trades_2027": st["trades_2027"],
+                    "net_pl_2027": round(st["net_pl_2027"], 2),
+                },
+            }
+            if reg["ea_family"] == "G8VelocityVault_EA" and tel:
+                g8_telemetry = {
+                    "is_live": is_live,
+                    "updated_at": tel_updated,
+                    "updated_bkk": ts_to_bkk(tel_updated) if tel_updated > 0 else "",
+                    "g8_scores": tel.get("g8_scores", {}),
+                    "g8_dispersion": float(tel.get("g8_dispersion", 0.0)),
+                    "synced_pairs": int(tel.get("synced_pairs", 0)),
+                    "total_pairs": int(tel.get("total_pairs", 14)),
+                    "stat_b1": tel.get("stat_b1", {"pair": "GJ/AJ", "z": 0.0, "corr": 0.0, "dir": 0}),
+                    "stat_b2": tel.get("stat_b2", {"pair": "AJ/CJ", "z": 0.0, "corr": 0.0, "dir": 0}),
+                    "stat_z_entry": float(tel.get("stat_z_entry", 2.2)),
+                    "vault_locked_usd": float(tel.get("vault_locked_usd", 0.0)),
+                    "vault_next_milestone": float(tel.get("vault_next_milestone", 1000.0)),
+                    "principal_extracted": bool(tel.get("principal_extracted", False)),
+                    "hm_armed": bool(tel.get("hm_armed", False)),
+                    "eng_a_open": int(tel.get("eng_a_open", 0)),
+                    "eng_b_open": int(tel.get("eng_b_open", 0)),
+                    "week_pl_pct": float(tel.get("week_pl_pct", 0.0)),
+                    "scanning_pairs": scanning_pairs,
+                }
+                card["g8_extra"] = g8_telemetry
+
+            ea_cards.append(card)
+
+            # Build scanning pairs radar map
+            for p_sym in scanning_pairs:
+                if p_sym not in active_scanning_pairs:
+                    active_scanning_pairs[p_sym] = {
+                        "symbol": p_sym,
+                        "eas": [],
+                        "live_eas": 0,
+                        "armed_long": False,
+                        "armed_short": False,
+                        "open_orders": 0,
+                    }
+                entry = active_scanning_pairs[p_sym]
+                entry["eas"].append(
+                    {
+                        "id": reg["id"],
+                        "name": reg["short_name"],
+                        "timeframe": reg["timeframe"],
+                        "is_live": is_live,
+                        "is_scanning": is_scanning,
+                    }
+                )
+                if is_live and is_scanning:
+                    entry["live_eas"] += 1
+                if card["armed_long"]:
+                    entry["armed_long"] = True
+                if card["armed_short"]:
+                    entry["armed_short"] = True
+
+        # Attach live quotes & open counts to scanning pairs
+        quote_lookup = {q["symbol"]: q for q in pair_quotes}
+        for o in open_orders:
+            sym = o.get("symbol", "")
+            if sym in active_scanning_pairs:
+                active_scanning_pairs[sym]["open_orders"] += 1
+
+        scanning_radar = []
+        for sym, info in active_scanning_pairs.items():
+            q = quote_lookup.get(sym, {})
+            scanning_radar.append(
+                {
+                    **info,
+                    "bid": q.get("bid"),
+                    "ask": q.get("ask"),
+                    "spread_pips": q.get("spread_pips"),
+                    "digits": q.get("digits", 5),
+                    "daily_change_pct": q.get("daily_change_pct"),
+                    "atr14_pips": q.get("atr14_pips"),
+                    "rsi14": q.get("rsi14"),
+                    "has_chart": q.get("has_chart", False),
+                }
+            )
+        # Sort primary pairs (with open charts or live EAs) first
+        scanning_radar.sort(
+            key=lambda x: (-(x["open_orders"] > 0), -x["live_eas"], not x["has_chart"], x["symbol"])
+        )
+
+        # Fetch recent events from SQLite
+        recent_events = self.get_events(account, limit=60)
+
+        return {
+            "server_time_utc": now,
+            "server_time_bkk": now_bkk,
+            "account_id": account,
+            "portfolio_online": port_online,
+            "portfolio_updated_at": port_updated,
+            "account": acc_info,
+            "summary": {
+                "today_realized_pl": round(today_realized_pl, 2),
+                "realized_2027_pl": round(realized_2027_pl, 2),
+                "floating_pl": round(float(acc_info.get("profit", 0.0)), 2),
+                "open_count": len(open_orders),
+                "live_ea_count": live_ea_count,
+                "total_ea_count": len(EA_REGISTRY),
+                "hwm_equity": round(hwm_max, 2),
+                "worst_dd_pct": round(worst_dd_pct, 2),
+                "next_news": next_news_text,
+                "anchor_2027_utc": ANCHOR_2027_UTC,
+                "anchor_2027_bkk": "2027-01-01 00:00 BKK",
+                "is_2027_active": now >= ANCHOR_2027_UTC,
+                "countdown_to_2027_sec": max(0, ANCHOR_2027_UTC - now),
+            },
+            "eas": ea_cards,
+            "g8_matrix": g8_telemetry,
+            "scanning_radar": scanning_radar,
+            "open_charts": open_charts,
+            "open_orders": open_orders,
+            "closed_orders": closed_orders[:150],
+            "recent_events": recent_events,
+            "accounts": self.discover_accounts(),
+        }
+
+    def capture_tick(self, account: int) -> None:
+        """Persist equity snapshots and detect EA/trade state transitions."""
+        state = self.build_state(account)
+        now = state["server_time_utc"]
+
+        # 1. Equity Snapshot Capture (only when portfolio is live)
+        if state["portfolio_online"]:
+            acc = state["account"]
+            bal = float(acc.get("balance", 0.0))
+            eq = float(acc.get("equity", 0.0))
+            fl = float(acc.get("profit", 0.0))
+            ml = float(acc.get("margin_level", 0.0))
+            oc = len(state["open_orders"])
+            sig = (round(bal, 2), oc)
+            last_t = self.last_eq_save.get(account, 0)
+            if (now - last_t) >= 60 or self.last_eq_sig.get(account) != sig:
+                insert_equity_snapshot(account, now, bal, eq, fl, ml, oc)
+                self.last_eq_save[account] = now
+                self.last_eq_sig[account] = sig
+
+            # 2. Detect Open / Close Order Transitions
+            cur_map = {int(o["ticket"]): o for o in state["open_orders"]}
+            if account in self.last_open_tickets:
+                prev_map = self.last_open_tickets[account]
+                for tk, o in cur_map.items():
+                    if tk not in prev_map:
+                        insert_activity_event(
+                            account, now, "TRADE_OPEN", "info",
+                            o["ea_id"], o["ea_name"], o["symbol"],
+                            f"Opened {o['direction']} {o['lots']:.2f} {o['symbol']} @ {o['open_price']}",
+                            f"Ticket #{tk} | Magic {o['magic']} | {o.get('comment', '')}",
+                        )
+                for tk, o in prev_map.items():
+                    if tk not in cur_map:
+                        # Look up realized P/L in closed_orders
+                        closed_match = next((c for c in state["closed_orders"] if int(c["ticket"]) == tk), None)
+                        pl_txt = f" | Net P/L: {closed_match['net_profit']:+.2f}" if closed_match else ""
+                        sev = "success" if (closed_match and closed_match["net_profit"] >= 0) else "warn"
+                        insert_activity_event(
+                            account, now, "TRADE_CLOSE", sev,
+                            o["ea_id"], o["ea_name"], o["symbol"],
+                            f"Closed {o['direction']} {o['lots']:.2f} {o['symbol']}{pl_txt}",
+                            f"Ticket #{tk} | {o['ea_name']}",
+                        )
+            self.last_open_tickets[account] = cur_map
+
+        # 3. Detect EA Scanner State Transitions
+        for ea in state["eas"]:
+            key = f"{account}:{ea['id']}"
+            cur_snap = {
+                "is_live": ea["is_live"],
+                "status": ea["status"],
+                "armed_long": ea["armed_long"],
+                "armed_short": ea["armed_short"],
+                "news_paused": ea["news_paused"],
+            }
+            prev = self.last_ea_state.get(key)
+            if prev is not None and ea["is_live"]:
+                if not prev["is_live"]:
+                    insert_activity_event(
+                        account, now, "EA_ONLINE", "success",
+                        ea["id"], ea["short_name"], ea["pair"],
+                        f"{ea['short_name']} connected & scanning {ea['pair']}",
+                        f"{ea['status']} | {ea['trend_text']}",
+                    )
+                elif prev["status"] != cur_snap["status"]:
+                    sev = "warn" if "PAUSED" in cur_snap["status"].upper() else "info"
+                    insert_activity_event(
+                        account, now, "SCAN_STATUS", sev,
+                        ea["id"], ea["short_name"], ea["pair"],
+                        f"{ea['short_name']} → {cur_snap['status']}",
+                        ea["trend_text"],
+                    )
+                elif (prev["armed_long"], prev["armed_short"]) != (cur_snap["armed_long"], cur_snap["armed_short"]):
+                    sides = []
+                    if cur_snap["armed_long"]:
+                        sides.append("LONG")
+                    if cur_snap["armed_short"]:
+                        sides.append("SHORT")
+                    side_txt = " & ".join(sides) if sides else "FLAT"
+                    insert_activity_event(
+                        account, now, "SCAN_ARMED", "info",
+                        ea["id"], ea["short_name"], ea["pair"],
+                        f"{ea['short_name']} armed {side_txt} on {ea['pair']}",
+                        ea["trend_text"],
+                    )
+            self.last_ea_state[key] = cur_snap
+
+    def get_equity_series(self, account: int, range_key: str = "2027") -> Dict[str, Any]:
+        now = int(time.time())
+        if range_key == "2027":
+            min_ts = ANCHOR_2027_UTC
+        elif range_key == "24h":
+            min_ts = now - 86400
+        elif range_key == "7d":
+            min_ts = now - 7 * 86400
+        elif range_key == "30d":
+            min_ts = now - 30 * 86400
+        else:
+            min_ts = 0
+
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            """
+            SELECT ts, bkk_time, balance, equity, floating_pl, margin_level, open_count
+            FROM equity_snapshots
+            WHERE account = ? AND ts >= ?
+            ORDER BY ts ASC
+            """,
+            (account, min_ts),
+        ).fetchall()
+        total_all = conn.execute(
+            "SELECT COUNT(*) FROM equity_snapshots WHERE account = ?", (account,)
+        ).fetchone()[0]
+        conn.close()
+
+        points = [dict(r) for r in rows]
+
+        # Downsample gracefully if > 500 points
+        if len(points) > 500:
+            step = max(1, len(points) // 500)
+            points = points[::step] + [points[-1]]
+
+        # Compute drawdown & return % relative to first point in window
+        peak = 0.0
+        start_eq = points[0]["equity"] if points else 0.0
+        for p in points:
+            eq = float(p["equity"])
+            if eq > peak:
+                peak = eq
+            p["dd_pct"] = round(((eq - peak) / peak * 100.0), 2) if peak > 0 else 0.0
+            p["return_pct"] = round(((eq - start_eq) / start_eq * 100.0), 2) if start_eq > 0 else 0.0
+
+        # Also build closed-trade cumulative curve from MT4 history for this range
+        state = self.build_state(account)
+        closed = [c for c in state["closed_orders"] if int(c.get("close_ts_utc", 0)) >= min_ts]
+        closed.sort(key=lambda x: int(x.get("close_ts_utc", 0)))
+        cum_pl = 0.0
+        trade_curve = []
+        for c in closed:
+            cum_pl += float(c.get("net_profit", 0.0))
+            trade_curve.append(
+                {
+                    "ts": int(c["close_ts_utc"]),
+                    "bkk_time": c["close_time_bkk"],
+                    "cum_pl": round(cum_pl, 2),
+                    "ea_name": c["ea_name"],
+                    "symbol": c["symbol"],
+                    "net_profit": round(float(c.get("net_profit", 0.0)), 2),
+                }
+            )
+
+        return {
+            "account": account,
+            "range": range_key,
+            "min_ts": min_ts,
+            "anchor_2027_utc": ANCHOR_2027_UTC,
+            "anchor_2027_bkk": "2027-01-01 00:00 BKK",
+            "is_2027_active": now >= ANCHOR_2027_UTC,
+            "countdown_to_2027_sec": max(0, ANCHOR_2027_UTC - now),
+            "total_all_snapshots": total_all,
+            "points": points,
+            "trade_curve": trade_curve,
+        }
+
+    def get_events(self, account: int, ea_id: Optional[str] = None, limit: int = 100) -> List[Dict[str, Any]]:
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        if ea_id and ea_id != "all":
+            rows = conn.execute(
+                """
+                SELECT id, ts, bkk_time, category, severity, ea_id, ea_name, symbol, title, details
+                FROM activity_events
+                WHERE account = ? AND ea_id = ?
+                ORDER BY id DESC LIMIT ?
+                """,
+                (account, ea_id, limit),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT id, ts, bkk_time, category, severity, ea_id, ea_name, symbol, title, details
+                FROM activity_events
+                WHERE account = ?
+                ORDER BY id DESC LIMIT ?
+                """,
+                (account, limit),
+            ).fetchall()
+        conn.close()
+        return [dict(r) for r in rows]
+
+
+tracker = TelemetryTracker()
+app = FastAPI(title="EA Universe — NCDP Solar Command", version="2.0.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "SAMEORIGIN"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
+
+
+@app.on_event("startup")
+async def on_startup() -> None:
+    TELEMETRY_DIR.mkdir(parents=True, exist_ok=True)
+    init_db()
+    asyncio.create_task(poll_loop())
+
+
+async def poll_loop() -> None:
+    while True:
+        try:
+            accounts = tracker.discover_accounts()
+            for acc in accounts:
+                tracker.capture_tick(int(acc["account_number"]))
+
+            if tracker.ws_clients:
+                # Broadcast default account state to connected WebSocket clients
+                dead: List[WebSocket] = []
+                for ws in list(tracker.ws_clients):
+                    acct = getattr(ws, "_target_account", DEFAULT_ACCOUNT)
+                    payload = tracker.build_state(acct)
+                    try:
+                        await ws.send_json(payload)
+                    except Exception:
+                        dead.append(ws)
+                for ws in dead:
+                    tracker.ws_clients.discard(ws)
+        except Exception:
+            pass
+        await asyncio.sleep(1.0)
+
+
+# ==================== API ENDPOINTS ====================
+@app.get("/api/health")
+def api_health() -> Dict[str, Any]:
+    return {"ok": True, "telemetry_dir": str(TELEMETRY_DIR), "default_account": DEFAULT_ACCOUNT}
+
+
+@app.post("/api/ingest/telemetry")
+def api_ingest_telemetry(
+    payload: Dict[str, Any],
+    x_ingest_key: str = Header(default=""),
+) -> Dict[str, Any]:
+    """Receive live MT4 telemetry snapshots pushed from the user's Windows MT4 PC."""
+    if not INGEST_KEY or not hmac.compare_digest(x_ingest_key.strip(), INGEST_KEY):
+        return {"ok": False, "error": "Unauthorized ingest key."}
+    files = payload.get("files")
+    if not isinstance(files, dict) or not files:
+        return {"ok": False, "error": "No telemetry files provided."}
+    TELEMETRY_DIR.mkdir(parents=True, exist_ok=True)
+    written = 0
+    accounts_seen: Set[int] = set()
+    for fname, content in files.items():
+        if not isinstance(fname, str) or not isinstance(content, str):
+            continue
+        safe_name = Path(fname).name
+        if safe_name != fname or Path(safe_name).suffix.lower() not in {".json", ".csv"}:
+            continue
+        if len(content) > 2_000_000:
+            continue
+        target = TELEMETRY_DIR / safe_name
+        tmp = TELEMETRY_DIR / (safe_name + ".tmp")
+        tmp.write_text(content, encoding="utf-8")
+        tmp.replace(target)
+        written += 1
+        if safe_name.startswith("account_") and safe_name.endswith(".json"):
+            num_s = safe_name[len("account_"):-len(".json")]
+            if num_s.isdigit():
+                accounts_seen.add(int(num_s))
+    for acct in accounts_seen:
+        try:
+            tracker.capture_tick(acct)
+        except Exception:
+            pass
+    return {"ok": True, "written": written, "accounts": sorted(accounts_seen)}
+
+
+@app.get("/api/accounts")
+def api_accounts() -> List[Dict[str, Any]]:
+    return tracker.discover_accounts()
+
+
+@app.get("/api/state")
+def api_state(account: int = Query(default=DEFAULT_ACCOUNT)) -> Dict[str, Any]:
+    return tracker.build_state(account)
+
+
+@app.get("/api/equity")
+def api_equity(
+    account: int = Query(default=DEFAULT_ACCOUNT),
+    range: str = Query(default="2027"),
+) -> Dict[str, Any]:
+    return tracker.get_equity_series(account, range)
+
+
+@app.get("/api/events")
+def api_events(
+    account: int = Query(default=DEFAULT_ACCOUNT),
+    ea_id: Optional[str] = Query(default=None),
+    limit: int = Query(default=150, le=500),
+) -> List[Dict[str, Any]]:
+    return tracker.get_events(account, ea_id=ea_id, limit=limit)
+
+
+# ==================== MEMBERS, LOGIN, INDIVIDUAL MESSAGING & STAR RATINGS ====================
+def _hash_passcode(raw: str) -> str:
+    return hashlib.sha256(("eau_salt_2027:" + raw.strip()).encode("utf-8")).hexdigest()
+
+
+def _verify_admin(username: str, password: str) -> bool:
+    u = (username or "").strip().lower()
+    p = (password or "").strip()
+    if not u or not p:
+        return False
+    conn = sqlite3.connect(DB_PATH)
+    row = conn.execute(
+        "SELECT password_hash FROM admin_auth WHERE LOWER(username) = ?", (u,)
+    ).fetchone()
+    conn.close()
+    if not row:
+        return False
+    return row[0] == _hash_passcode(p)
+
+
+def _auth_member(conn: sqlite3.Connection, email: str, passcode: str) -> Optional[Dict[str, Any]]:
+    row = conn.execute(
+        "SELECT id, name, email, passcode_hash, joined_bkk FROM members WHERE email = ?",
+        (email.strip().lower(),),
+    ).fetchone()
+    if not row:
+        return None
+    mid, mname, memail, phash, joined = row
+    if phash and phash != _hash_passcode(passcode):
+        return None
+    return {"id": int(mid), "name": mname, "email": memail, "joined_bkk": joined}
+
+
+@app.get("/api/members")
+def api_members_count() -> Dict[str, Any]:
+    conn = sqlite3.connect(DB_PATH)
+    cnt = conn.execute("SELECT COUNT(*) FROM members").fetchone()[0]
+    conn.close()
+    return {"count": int(cnt)}
+
+
+@app.post("/api/members")
+def api_members_subscribe(payload: Dict[str, Any], request: Request) -> Dict[str, Any]:
+    if not _check_rate_limit("member_auth", _client_ip(request), limit=15, window_sec=900):
+        return {"ok": False, "error": "Too many attempts. Please wait a few minutes."}
+    name = str(payload.get("name", "")).strip()[:120]
+    email = str(payload.get("email", "")).strip().lower()[:180]
+    passcode = str(payload.get("passcode", "")).strip()[:64]
+    if not name or not email or "@" not in email:
+        return {"ok": False, "error": "Valid name and email required."}
+    if len(passcode) < 4:
+        return {"ok": False, "error": "Please choose a PIN / passcode (at least 4 characters)."}
+    now = int(time.time())
+    phash = _hash_passcode(passcode)
+    conn = sqlite3.connect(DB_PATH)
+    existing = conn.execute("SELECT id, passcode_hash FROM members WHERE email = ?", (email,)).fetchone()
+    if existing and existing[1] and existing[1] != phash:
+        conn.close()
+        return {"ok": False, "error": "Email already registered. Please switch to Login tab."}
+    conn.execute(
+        """
+        INSERT INTO members (name, email, passcode_hash, joined_ts, joined_bkk)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(email) DO UPDATE SET name = excluded.name, passcode_hash = excluded.passcode_hash
+        """,
+        (name, email, phash, now, ts_to_bkk(now)),
+    )
+    conn.commit()
+    member = _auth_member(conn, email, passcode)
+    cnt = conn.execute("SELECT COUNT(*) FROM members").fetchone()[0]
+    conn.close()
+    cfg = _load_smtp_config()
+    _send_gmail_async(
+        str(cfg.get("notify_to", ADMIN_CONTACT_EMAIL)),
+        f"[EA Universe] New Member Joined: {name}",
+        (
+            f"A new member just subscribed to EA Universe!\n\n"
+            f"Name: {name}\n"
+            f"Email: {email}\n"
+            f"Joined (BKK): {ts_to_bkk(now)}\n"
+            f"Total Members: {cnt}\n\n"
+            f"Dashboard: http://100.117.109.28:8787\n"
+        ),
+        reply_to=email,
+    )
+    return {"ok": True, "count": int(cnt), "member": member}
+
+
+@app.post("/api/members/login")
+def api_members_login(payload: Dict[str, Any], request: Request) -> Dict[str, Any]:
+    if not _check_rate_limit("member_auth", _client_ip(request), limit=15, window_sec=900):
+        return {"ok": False, "error": "Too many login attempts. Please wait a few minutes."}
+    email = str(payload.get("email", "")).strip().lower()[:180]
+    passcode = str(payload.get("passcode", "")).strip()[:64]
+    if not email or not passcode:
+        return {"ok": False, "error": "Email and PIN / passcode required."}
+    conn = sqlite3.connect(DB_PATH)
+    member = _auth_member(conn, email, passcode)
+    conn.close()
+    if not member:
+        return {"ok": False, "error": "Invalid email or passcode."}
+    return {"ok": True, "member": member}
+
+
+@app.get("/api/messages")
+def api_member_messages(email: str = Query(default=""), passcode: str = Query(default="")) -> Dict[str, Any]:
+    conn = sqlite3.connect(DB_PATH)
+    member = _auth_member(conn, email, passcode)
+    if not member:
+        conn.close()
+        return {"ok": False, "error": "Unauthorized", "messages": []}
+    rows = conn.execute(
+        "SELECT id, sender, message, created_bkk FROM member_messages WHERE member_id = ? ORDER BY id ASC LIMIT 200",
+        (member["id"],),
+    ).fetchall()
+    conn.close()
+    return {
+        "ok": True,
+        "member": member,
+        "messages": [{"id": r[0], "sender": r[1], "message": r[2], "created_bkk": r[3]} for r in rows],
+    }
+
+
+@app.post("/api/messages")
+def api_member_send_message(payload: Dict[str, Any]) -> Dict[str, Any]:
+    email = str(payload.get("email", "")).strip().lower()
+    passcode = str(payload.get("passcode", "")).strip()
+    text = str(payload.get("message", "")).strip()[:1000]
+    if not text:
+        return {"ok": False, "error": "Message cannot be empty."}
+    conn = sqlite3.connect(DB_PATH)
+    member = _auth_member(conn, email, passcode)
+    if not member:
+        conn.close()
+        return {"ok": False, "error": "Please log in first."}
+    now = int(time.time())
+    conn.execute(
+        "INSERT INTO member_messages (member_id, sender, message, created_ts, created_bkk) VALUES (?, 'member', ?, ?, ?)",
+        (member["id"], text, now, ts_to_bkk(now)),
+    )
+    conn.commit()
+    rows = conn.execute(
+        "SELECT id, sender, message, created_bkk FROM member_messages WHERE member_id = ? ORDER BY id ASC LIMIT 200",
+        (member["id"],),
+    ).fetchall()
+    conn.close()
+    cfg = _load_smtp_config()
+    _send_gmail_async(
+        str(cfg.get("notify_to", ADMIN_CONTACT_EMAIL)),
+        f"[EA Universe] New Message from {member['name']}",
+        (
+            f"You have a new private message on EA Universe!\n\n"
+            f"From: {member['name']} <{member['email']}>\n"
+            f"Time (BKK): {ts_to_bkk(now)}\n\n"
+            f"Message:\n{text}\n\n"
+            f"You can hit Reply directly in Gmail, or reply inside your Dashboard Admin Inbox (🔑):\n"
+            f"http://100.117.109.28:8787\n"
+        ),
+        reply_to=member["email"],
+    )
+    return {
+        "ok": True,
+        "messages": [{"id": r[0], "sender": r[1], "message": r[2], "created_bkk": r[3]} for r in rows],
+    }
+
+
+@app.post("/api/auth/forgot-password")
+def api_forgot_password(payload: Dict[str, Any], request: Request) -> Dict[str, Any]:
+    if not _check_rate_limit("forgot_pw", _client_ip(request), limit=3, window_sec=900):
+        return {"ok": False, "error": "Too many reset requests. Please wait 15 minutes."}
+    role = str(payload.get("role", "member")).strip().lower()
+    email = str(payload.get("email", "")).strip().lower()[:180]
+    now = int(time.time())
+    expires_ts = now + 900  # 15 minutes
+    code = f"{secrets.randbelow(1000000):06d}"
+    code_hash = _hash_passcode(code)
+
+    conn = sqlite3.connect(DB_PATH)
+    if role == "admin":
+        cfg = _load_smtp_config()
+        target_email = str(cfg.get("notify_to", ADMIN_CONTACT_EMAIL)).strip()
+        conn.execute(
+            """
+            INSERT INTO password_resets (target_type, target_key, code_hash, expires_ts)
+            VALUES ('admin', 'admin', ?, ?)
+            ON CONFLICT(target_type, target_key) DO UPDATE SET code_hash = excluded.code_hash, expires_ts = excluded.expires_ts
+            """,
+            (code_hash, expires_ts),
+        )
+        conn.commit()
+        conn.close()
+        ok, err_msg = _send_gmail_sync(
+            target_email,
+            "[EA Universe] Admin Password Reset Code",
+            (
+                f"You requested an Admin password reset for EA Universe.\n\n"
+                f"Your 6-digit reset code is: {code}\n"
+                f"Valid for 15 minutes (requested at {ts_to_bkk(now)} BKK).\n\n"
+                f"If you did not request this, you can safely ignore this email.\n"
+            ),
+        )
+        if not ok:
+            return {"ok": False, "error": f"Could not send email: {err_msg}"}
+        return {"ok": True, "message": f"6-digit reset code sent to {target_email}."}
+
+    # Member password reset
+    if not email or "@" not in email:
+        conn.close()
+        return {"ok": False, "error": "Please enter your registered email address."}
+    row = conn.execute("SELECT id, name FROM members WHERE email = ?", (email,)).fetchone()
+    if not row:
+        conn.close()
+        return {"ok": False, "error": "No member account found with that email."}
+    mname = row[1]
+    conn.execute(
+        """
+        INSERT INTO password_resets (target_type, target_key, code_hash, expires_ts)
+        VALUES ('member', ?, ?, ?)
+        ON CONFLICT(target_type, target_key) DO UPDATE SET code_hash = excluded.code_hash, expires_ts = excluded.expires_ts
+        """,
+        (email, code_hash, expires_ts),
+    )
+    conn.commit()
+    conn.close()
+    ok, err_msg = _send_gmail_sync(
+        email,
+        "[EA Universe] Password Reset Code",
+        (
+            f"Hi {mname},\n\n"
+            f"We received a request to reset your EA Universe password.\n\n"
+            f"Your 6-digit reset code is: {code}\n"
+            f"Valid for 15 minutes (requested at {ts_to_bkk(now)} BKK).\n\n"
+            f"Enter this code on the dashboard to create your new password.\n\n"
+            f"— EA Universe ({ADMIN_CONTACT_EMAIL})\n"
+        ),
+        reply_to=ADMIN_CONTACT_EMAIL,
+    )
+    if not ok:
+        return {"ok": False, "error": f"Could not send reset email: {err_msg}"}
+    return {"ok": True, "message": f"6-digit reset code sent to {email}."}
+
+
+@app.post("/api/auth/reset-password")
+def api_reset_password(payload: Dict[str, Any], request: Request) -> Dict[str, Any]:
+    if not _check_rate_limit("reset_pw", _client_ip(request), limit=8, window_sec=900):
+        return {"ok": False, "error": "Too many reset attempts. Please wait a few minutes."}
+    role = str(payload.get("role", "member")).strip().lower()
+    email = str(payload.get("email", "")).strip().lower()[:180]
+    code = str(payload.get("code", "")).strip()[:12]
+    new_pw = str(payload.get("new_password", "")).strip()[:64]
+    if len(new_pw) < 4:
+        return {"ok": False, "error": "New password must be at least 4 characters."}
+    if not code:
+        return {"ok": False, "error": "Please enter the 6-digit reset code from your email."}
+    now = int(time.time())
+    target_key = "admin" if role == "admin" else email
+
+    conn = sqlite3.connect(DB_PATH)
+    row = conn.execute(
+        "SELECT code_hash, expires_ts FROM password_resets WHERE target_type = ? AND target_key = ?",
+        ("admin" if role == "admin" else "member", target_key),
+    ).fetchone()
+    if not row:
+        conn.close()
+        return {"ok": False, "error": "No active reset code found. Please request a new code."}
+    saved_hash, exp_ts = row
+    if now > int(exp_ts):
+        conn.execute(
+            "DELETE FROM password_resets WHERE target_type = ? AND target_key = ?",
+            ("admin" if role == "admin" else "member", target_key),
+        )
+        conn.commit()
+        conn.close()
+        return {"ok": False, "error": "Reset code expired. Please request a new code."}
+    if saved_hash != _hash_passcode(code):
+        conn.close()
+        return {"ok": False, "error": "Invalid reset code."}
+
+    new_hash = _hash_passcode(new_pw)
+    if role == "admin":
+        conn.execute(
+            "UPDATE admin_auth SET password_hash = ?, updated_ts = ? WHERE LOWER(username) = 'admin'",
+            (new_hash, now),
+        )
+        conn.execute("DELETE FROM password_resets WHERE target_type = 'admin' AND target_key = 'admin'")
+        conn.commit()
+        conn.close()
+        return {"ok": True, "role": "admin", "username": "admin", "token": _create_admin_token("admin"), "expires_in": ADMIN_TOKEN_TTL_SEC}
+
+    conn.execute("UPDATE members SET passcode_hash = ? WHERE email = ?", (new_hash, email))
+    conn.execute("DELETE FROM password_resets WHERE target_type = 'member' AND target_key = ?", (email,))
+    conn.commit()
+    member = _auth_member(conn, email, new_pw)
+    conn.close()
+    return {"ok": True, "role": "member", "member": member}
+
+
+@app.post("/api/admin/login")
+def api_admin_login(payload: Dict[str, Any], request: Request) -> Dict[str, Any]:
+    if not _check_rate_limit("admin_login", _client_ip(request), limit=10, window_sec=900):
+        return {"ok": False, "error": "Too many admin login attempts. Please wait 15 minutes."}
+    username = str(payload.get("username", "")).strip()
+    password = str(payload.get("password", "")).strip()
+    if not _verify_admin(username, password):
+        return {"ok": False, "error": "Invalid admin username or password."}
+    token = _create_admin_token(username)
+    return {"ok": True, "username": username.lower(), "token": token, "expires_in": ADMIN_TOKEN_TTL_SEC}
+
+
+def _fetch_admin_threads() -> List[Dict[str, Any]]:
+    conn = sqlite3.connect(DB_PATH)
+    m_rows = conn.execute(
+        "SELECT id, name, email, joined_bkk FROM members ORDER BY id DESC"
+    ).fetchall()
+    threads = []
+    for mid, mname, memail, joined in m_rows:
+        msgs = conn.execute(
+            "SELECT id, sender, message, created_bkk FROM member_messages WHERE member_id = ? ORDER BY id ASC LIMIT 200",
+            (mid,),
+        ).fetchall()
+        threads.append({
+            "member_id": mid,
+            "name": mname,
+            "email": memail,
+            "joined_bkk": joined,
+            "message_count": len(msgs),
+            "messages": [{"id": r[0], "sender": r[1], "message": r[2], "created_bkk": r[3]} for r in msgs],
+        })
+    conn.close()
+    return threads
+
+
+@app.get("/api/admin/messages")
+def api_admin_inbox(authorization: str = Header(default="")) -> Dict[str, Any]:
+    if not _verify_admin_token(authorization):
+        return {"ok": False, "error": "Admin session expired or unauthorized. Please sign in."}
+    return {"ok": True, "threads": _fetch_admin_threads()}
+
+
+@app.post("/api/admin/reply")
+def api_admin_reply(payload: Dict[str, Any], authorization: str = Header(default="")) -> Dict[str, Any]:
+    if not _verify_admin_token(authorization):
+        return {"ok": False, "error": "Admin session expired or unauthorized. Please sign in."}
+    member_id = int(payload.get("member_id", 0))
+    text = str(payload.get("message", "")).strip()[:1000]
+    if member_id <= 0 or not text:
+        return {"ok": False, "error": "Member and reply text required."}
+    now = int(time.time())
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute(
+        "INSERT INTO member_messages (member_id, sender, message, created_ts, created_bkk) VALUES (?, 'admin', ?, ?, ?)",
+        (member_id, text, now, ts_to_bkk(now)),
+    )
+    m_row = conn.execute("SELECT name, email FROM members WHERE id = ?", (member_id,)).fetchone()
+    conn.commit()
+    conn.close()
+    cfg = _load_smtp_config()
+    if m_row and cfg.get("email_member_on_reply", True):
+        _send_gmail_async(
+            m_row[1],
+            "[EA Universe] Reply from Admin",
+            (
+                f"Hi {m_row[0]},\n\n"
+                f"Admin replied to your message on EA Universe:\n\n"
+                f"{text}\n\n"
+                f"— EA Universe ({ADMIN_CONTACT_EMAIL})\n"
+            ),
+            reply_to=ADMIN_CONTACT_EMAIL,
+        )
+    return {"ok": True, "threads": _fetch_admin_threads()}
+
+
+@app.post("/api/admin/test-email")
+def api_admin_test_email(authorization: str = Header(default="")) -> Dict[str, Any]:
+    if not _verify_admin_token(authorization):
+        return {"ok": False, "error": "Admin session expired or unauthorized. Please sign in."}
+    cfg = _load_smtp_config()
+    to_addr = str(cfg.get("notify_to", ADMIN_CONTACT_EMAIL))
+    ok, msg = _send_gmail_sync(
+        to_addr,
+        "[EA Universe] Email Alert Test OK",
+        f"Your EA Universe email alerts to {to_addr} are working!\nTime (BKK): {ts_to_bkk(int(time.time()))}\n",
+    )
+    return {"ok": ok, "message": msg, "to": to_addr}
+
+
+@app.get("/api/ratings")
+def api_get_ratings(voter_id: str = Query(default="")) -> Dict[str, Any]:
+    conn = sqlite3.connect(DB_PATH)
+    rows = conn.execute(
+        "SELECT ea_id, AVG(stars), COUNT(*) FROM ea_ratings GROUP BY ea_id"
+    ).fetchall()
+    result: Dict[str, Dict[str, Any]] = {}
+    for ea_id, avg_s, cnt in rows:
+        result[ea_id] = {"avg": round(float(avg_s), 2), "count": int(cnt), "myVote": 0}
+    if voter_id:
+        my_rows = conn.execute(
+            "SELECT ea_id, stars FROM ea_ratings WHERE voter_id = ?", (voter_id,)
+        ).fetchall()
+        for ea_id, stars in my_rows:
+            if ea_id not in result:
+                result[ea_id] = {"avg": float(stars), "count": 1, "myVote": int(stars)}
+            else:
+                result[ea_id]["myVote"] = int(stars)
+    conn.close()
+    return result
+
+
+@app.post("/api/ratings")
+def api_post_rating(payload: Dict[str, Any]) -> Dict[str, Any]:
+    ea_id = str(payload.get("ea_id", "")).strip()[:64]
+    voter_id = str(payload.get("voter_id", "")).strip()[:80]
+    stars = int(payload.get("stars", 0))
+    if not ea_id or not voter_id or stars < 1 or stars > 5:
+        return {"ok": False, "error": "Invalid rating payload."}
+    now = int(time.time())
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute(
+        """
+        INSERT INTO ea_ratings (ea_id, voter_id, stars, updated_ts)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(ea_id, voter_id) DO UPDATE SET stars = excluded.stars, updated_ts = excluded.updated_ts
+        """,
+        (ea_id, voter_id, stars, now),
+    )
+    conn.commit()
+    conn.close()
+    return {"ok": True, "ratings": api_get_ratings(voter_id=voter_id)}
+
+
+@app.get("/api/ea-links")
+def api_get_ea_links() -> Dict[str, Any]:
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    rows = conn.execute(
+        "SELECT ea_id, youtube_url, mql5_url, price_label, pitch FROM ea_links"
+    ).fetchall()
+    conn.close()
+    return {r["ea_id"]: dict(r) for r in rows}
+
+
+@app.post("/api/admin/ea-links")
+def api_admin_save_ea_links(payload: Dict[str, Any], authorization: str = Header(default="")) -> Dict[str, Any]:
+    if not _verify_admin_token(authorization):
+        return {"ok": False, "error": "Admin session expired or unauthorized. Please sign in."}
+    ea_id = str(payload.get("ea_id", "")).strip()[:64]
+    youtube_url = str(payload.get("youtube_url", "")).strip()[:400]
+    mql5_url = str(payload.get("mql5_url", "")).strip()[:400]
+    price_label = str(payload.get("price_label", "")).strip()[:80]
+    pitch = str(payload.get("pitch", "")).strip()[:300]
+    if not ea_id:
+        return {"ok": False, "error": "Missing ea_id."}
+    now = int(time.time())
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute(
+        """
+        INSERT INTO ea_links (ea_id, youtube_url, mql5_url, price_label, pitch, updated_ts)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(ea_id) DO UPDATE SET
+            youtube_url = excluded.youtube_url,
+            mql5_url = excluded.mql5_url,
+            price_label = excluded.price_label,
+            pitch = excluded.pitch,
+            updated_ts = excluded.updated_ts
+        """,
+        (ea_id, youtube_url, mql5_url, price_label, pitch, now),
+    )
+    conn.commit()
+    conn.close()
+    return {"ok": True, "links": api_get_ea_links()}
+
+
+@app.get("/api/export/trades.csv")
+def export_trades_csv(account: int = Query(default=DEFAULT_ACCOUNT)) -> StreamingResponse:
+    state = tracker.build_state(account)
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(
+        ["Status", "Ticket", "EA", "Symbol", "Direction", "Lots", "OpenPrice", "CloseOrLivePrice", "Swap", "Commission", "NetPL", "OpenTimeBKK", "CloseTimeBKK", "Magic", "Comment"]
+    )
+    for o in state["open_orders"]:
+        writer.writerow([
+            "OPEN", o["ticket"], o["ea_name"], o["symbol"], o["direction"], o["lots"],
+            o["open_price"], o.get("current_price", ""), o.get("swap", 0), o.get("commission", 0),
+            o.get("net_profit", 0), o.get("open_time_bkk", ""), "", o.get("magic", 0), o.get("comment", ""),
+        ])
+    for c in state["closed_orders"]:
+        writer.writerow([
+            "CLOSED", c["ticket"], c["ea_name"], c["symbol"], c["direction"], c["lots"],
+            c["open_price"], c.get("close_price", ""), c.get("swap", 0), c.get("commission", 0),
+            c.get("net_profit", 0), c.get("open_time_bkk", ""), c.get("close_time_bkk", ""), c.get("magic", 0), c.get("comment", ""),
+        ])
+    buf.seek(0)
+    filename = f"XM_{account}_trades_{datetime.now(BKK_TZ).strftime('%Y%m%d_%H%M')}.csv"
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.get("/api/export/events.csv")
+def export_events_csv(account: int = Query(default=DEFAULT_ACCOUNT)) -> StreamingResponse:
+    events = tracker.get_events(account, limit=500)
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["ID", "BKKTime", "Category", "Severity", "EA", "Symbol", "Title", "Details"])
+    for e in events:
+        writer.writerow([
+            e["id"], e["bkk_time"], e["category"], e["severity"],
+            e["ea_name"], e["symbol"], e["title"], e["details"],
+        ])
+    buf.seek(0)
+    filename = f"XM_{account}_activity_{datetime.now(BKK_TZ).strftime('%Y%m%d_%H%M')}.csv"
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.websocket("/ws")
+async def websocket_endpoint(ws: WebSocket, account: int = Query(default=DEFAULT_ACCOUNT)) -> None:
+    await ws.accept()
+    setattr(ws, "_target_account", account)
+    tracker.ws_clients.add(ws)
+    try:
+        # Send immediate initial state
+        await ws.send_json(tracker.build_state(account))
+        while True:
+            msg = await ws.receive_text()
+            try:
+                data = json.loads(msg)
+                if "account" in data:
+                    setattr(ws, "_target_account", int(data["account"]))
+                    await ws.send_json(tracker.build_state(int(data["account"])))
+            except Exception:
+                pass
+    except WebSocketDisconnect:
+        tracker.ws_clients.discard(ws)
+    except Exception:
+        tracker.ws_clients.discard(ws)
+
+
+# ==================== STATIC FRONTEND ====================
+# Primary Production UI: EA Universe (Public-Ready Hardened Release)
+if BACKTESTS_DIR.exists():
+    app.mount("/backtests", StaticFiles(directory=str(BACKTESTS_DIR)), name="backtests")
+
+# Legacy v1 UI disabled by default on public release (set ENABLE_LEGACY=1 to expose)
+if os.environ.get("ENABLE_LEGACY", "0") == "1" and FRONTEND_DIST.exists():
+    assets_dir = FRONTEND_DIST / "assets"
+    if assets_dir.exists():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+    @app.get("/legacy")
+    @app.get("/legacy/{legacy_path:path}")
+    def serve_legacy(legacy_path: str = "") -> FileResponse:
+        target = FRONTEND_DIST / legacy_path
+        if legacy_path and target.exists() and target.is_file():
+            return FileResponse(str(target))
+        return FileResponse(str(FRONTEND_DIST / "index.html"))
+
+if EA_UNIVERSE_DIR.exists():
+    @app.get("/{full_path:path}")
+    def serve_ea_universe(full_path: str) -> FileResponse:
+        # Block direct access to Python source / config files in public_release
+        if full_path and Path(full_path).suffix.lower() in {".py", ".json", ".db", ".md", ".bat", ".ps1"}:
+            return FileResponse(str(EA_UNIVERSE_DIR / "index.html"))
+        target = EA_UNIVERSE_DIR / full_path
+        if full_path and target.exists() and target.is_file():
+            return FileResponse(str(target))
+        return FileResponse(str(EA_UNIVERSE_DIR / "index.html"))
+elif FRONTEND_DIST.exists():
+    @app.get("/{full_path:path}")
+    def serve_spa(full_path: str) -> FileResponse:
+        target = FRONTEND_DIST / full_path
+        if full_path and target.exists() and target.is_file():
+            return FileResponse(str(target))
+        return FileResponse(str(FRONTEND_DIST / "index.html"))
+else:
+    @app.get("/")
+    def fallback_root() -> JSONResponse:
+        return JSONResponse(
+            {"status": "backend_running", "message": "Frontend not built yet."}
+        )
