@@ -1212,8 +1212,8 @@ def api_ingest_telemetry(
         tmp.write_text(content, encoding="utf-8")
         tmp.replace(target)
         written += 1
-        if safe_name.startswith("account_") and safe_name.endswith(".json"):
-            num_s = safe_name[len("account_"):-len(".json")]
+        if safe_name.startswith("portfolio_") and safe_name.endswith(".json"):
+            num_s = safe_name[len("portfolio_"):-len(".json")]
             if num_s.isdigit():
                 accounts_seen.add(int(num_s))
     for acct in accounts_seen:
