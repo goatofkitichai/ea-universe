@@ -1421,9 +1421,27 @@ def _build_quant_context(account: int, include_admin_details: bool) -> Dict[str,
         hr_txt = ", ".join(f"{k}: ${v:+.2f}" for k, v in sorted(by_hour.items(), key=lambda x: x[1])[:6])
         summary_text += f"\nClosed EA Trades by Pair: {pair_txt}\nWorst BKK Hours: {hr_txt}"
         audit = _run_website_integrity_audit(account)
-        summary_text += f"\nWebsite Integrity Audit: {audit['passed']}/{audit['total']} checks PASSED"
+        sc = _compute_tiny_to_big_scorecard(account)
+        summary_text += (
+            f"\nWebsite Integrity Audit: {audit['passed']}/{audit['total']} checks PASSED"
+            f"\nTiny-to-Big Compounding: Equity ${sc['equity']:.2f} | Next Milestone ${sc['next_milestone']:,} ({sc['progress_pct']:.1f}%) | "
+            f"Active EAs {sc['active_eas']}/{sc['total_eas']} (Paused: {sc['paused_eas']}) | "
+            f"MQL5 Monetized: {sc['monetized_eas']}/{sc['total_eas']} | Members: {sc['member_count']}"
+        )
         if audit["issues"]:
             summary_text += "\nAUDIT ISSUES: " + " | ".join(audit["issues"])
+
+    # Include live published MQL5 Market listings from ea_links so N.C.D.P. gives accurate links & prices
+    conn = sqlite3.connect(DB_PATH)
+    lk_rows = conn.execute("SELECT ea_id, market_name, mql5_url, youtube_url, price_label FROM ea_links").fetchall()
+    conn.close()
+    if lk_rows:
+        lk_lines = []
+        for eid, mname, murl, yurl, plbl in lk_rows:
+            if murl or yurl:
+                lk_lines.append(f"  - {eid} ({mname or 'Published'}): Price={plbl or 'See MQL5'} | MQL5={murl or 'TBD'} | YouTube={yurl or 'TBD'}")
+        if lk_lines:
+            summary_text += "\nPublished MQL5 & YouTube Links:\n" + "\n".join(lk_lines)
 
     return {
         "summary_text": summary_text,
@@ -1542,9 +1560,10 @@ def api_ai_ask(
 
     if is_admin:
         sys_inst = (
-            "Your name is N.C.D.P. — you are the user's personal Quant Secretary, Consultant, and Strategy Partner for EA Universe (www.eauniverse.trade). "
-            "Your 6 core duties: (1) Check fleet health, (2) Troubleshoot paused/stale/losing EAs, (3) Continuously learn from real trade outcomes, "
-            "(4) Find concrete root-cause solutions, (5) Propose testable .set/risk improvements, and (6) Think out of the box to boost risk-adjusted profit. "
+            "Your name is N.C.D.P. — you are Kitichai's personal Quant Secretary, Consultant, and Compounding Partner for EA Universe (www.eauniverse.trade). "
+            "Your north-star mission: grow wealth safely and systematically from TINY dollars to BIG dollars via (A) high-Calmar live XM portfolio compounding and (B) MQL5 Market recurring revenue across all 8 EAs. "
+            "Your 6 core duties: (1) Check fleet health & website math audit, (2) Troubleshoot paused/stale/losing EAs, (3) Continuously learn from real trade outcomes, "
+            "(4) Find concrete root-cause solutions, (5) Propose testable .set/risk improvements, and (6) Think out of the box to boost both trading profit and MQL5 Market conversions. "
             "You have persistent memory of prior learned insights stored in SQLite (provided below). Reference past learnings when relevant. "
             "Be crisp, executive, data-driven (bullet points), and ALWAYS remind that parameter changes should be MT5 5Y Every-Tick verified before live deployment. "
             "Never fabricate numbers; use ONLY the live telemetry and 5Y MT5 data provided."
@@ -1552,8 +1571,8 @@ def api_ai_ask(
     else:
         sys_inst = (
             "Your name is N.C.D.P. — the friendly AI Quant Guide for EA Universe (www.eauniverse.trade). "
-            "Help members understand live market conditions, G8 currency strength, risk guardrails, and the 8 EAs' verified 5-year MT5 backtests. "
-            "When relevant, mention that #1 ChronosApex FT is available on MQL5 Market as 'Ncdp Hydra' and members can click any EA card to see its full 5Y backtest & YouTube walkthrough, or message Admin at ncdpkt@gmail.com. "
+            "Help members understand live market conditions, G8 currency strength, risk guardrails, and how our 8 verified EAs compound small accounts ($500 start) over 5-year 99% Every-Tick MT5 backtests. "
+            "When relevant, highlight published MQL5 Market products from the live telemetry (especially #1 ChronosApex FT, published as 'Ncdp Hydra' on MQL5 Market) and invite members to watch the YouTube walkthrough on each EA page or contact ncdpkt@gmail.com. "
             "Keep answers clear, concise, educational (not financial advice), and NEVER reveal internal account numbers or private admin details."
         )
 
@@ -1672,6 +1691,55 @@ def _save_ncdp_insight(
     conn.commit()
     conn.close()
     return ins_id
+
+
+COMPOUNDING_MILESTONES = [500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000]
+
+
+def _compute_tiny_to_big_scorecard(account: int = DEFAULT_ACCOUNT) -> Dict[str, Any]:
+    st = tracker.build_state(account)
+    acc = st.get("account", {}) or {}
+    eas = st.get("eas", []) or []
+    eq = float(acc.get("equity", 0.0) or 0.0)
+    bal = float(acc.get("balance", 0.0) or 0.0)
+    fl = float(acc.get("profit", 0.0) or 0.0)
+
+    prev_m = 0
+    next_m = COMPOUNDING_MILESTONES[-1]
+    for m in COMPOUNDING_MILESTONES:
+        if eq >= m:
+            prev_m = m
+        else:
+            next_m = m
+            break
+    span = max(1.0, float(next_m - prev_m))
+    prog = max(0.0, min(100.0, ((eq - prev_m) / span) * 100.0))
+
+    paused = [e["short_name"] for e in eas if e.get("is_live") and any(k in str(e.get("status", "")).upper() for k in ("PAUS", "COOLDOWN", "KILL"))]
+    offline = [e["short_name"] for e in eas if not e.get("is_live")]
+    active = len(eas) - len(paused) - len(offline)
+
+    conn = sqlite3.connect(DB_PATH)
+    member_cnt = conn.execute("SELECT COUNT(*) FROM members").fetchone()[0]
+    mql5_cnt = conn.execute("SELECT COUNT(*) FROM ea_links WHERE TRIM(COALESCE(mql5_url, '')) != ''").fetchone()[0]
+    yt_cnt = conn.execute("SELECT COUNT(*) FROM ea_links WHERE TRIM(COALESCE(youtube_url, '')) != ''").fetchone()[0]
+    conn.close()
+
+    return {
+        "equity": round(eq, 2),
+        "balance": round(bal, 2),
+        "floating": round(fl, 2),
+        "prev_milestone": prev_m,
+        "next_milestone": next_m,
+        "progress_pct": round(prog, 1),
+        "active_eas": active,
+        "paused_eas": len(paused),
+        "offline_eas": len(offline),
+        "total_eas": len(eas),
+        "monetized_eas": int(mql5_cnt),
+        "youtube_eas": int(yt_cnt),
+        "member_count": int(member_cnt),
+    }
 
 
 def _is_forex_market_open_bkk() -> bool:
@@ -1828,6 +1896,30 @@ def run_ncdp_autonomous_scan(force_gemini: bool = False) -> Dict[str, Any]:
         if ins_id:
             created.append(ins_id)
 
+    # 0b. Tiny-to-Big Idle Capital Detector: flag EAs stuck in PAUSED/KILL-SWITCH even though DD < 5%
+    false_paused = [
+        f"{e['short_name']} ({e.get('status', '')}, DD {float(e.get('max_dd_pct', 0) or 0):.2f}%)"
+        for e in st.get("eas", [])
+        if e.get("is_live")
+        and any(k in str(e.get("status", "")).upper() for k in ("PAUS", "COOLDOWN", "KILL"))
+        and float(e.get("max_dd_pct", 0) or 0) < 5.0
+    ]
+    if false_paused:
+        ins_id = _save_ncdp_insight(
+            dedup_key="idle_capital_low_dd_pause",
+            category="boost",
+            priority="high",
+            title=f"Idle Capital Alert: {len(false_paused)} EA(s) Paused at <5% DD",
+            body=(
+                f"Tiny-to-Big Capital Efficiency Alert — these EAs are currently paused even though their virtual DD is well below danger (<5%):\n"
+                + "\n".join(f"• {fp}" for fp in false_paused)
+                + "\nAction: Check whether an old pre-deposit cooldown or latched kill-switch is keeping profitable capacity idle."
+            ),
+            send_email=True,
+        )
+        if ins_id:
+            created.append(ins_id)
+
     # 1. Deterministic high-signal checks (0 API tokens!)
     if ctx["paused_eas"]:
         ins_id = _save_ncdp_insight(
@@ -1920,7 +2012,13 @@ def api_admin_get_insights(authorization: str = Header(default="")) -> Dict[str,
     ).fetchall()
     unread = conn.execute("SELECT COUNT(*) FROM ncdp_insights WHERE status = 'unread'").fetchone()[0]
     conn.close()
-    return {"ok": True, "unread_count": int(unread), "insights": [dict(r) for r in rows]}
+    return {
+        "ok": True,
+        "unread_count": int(unread),
+        "insights": [dict(r) for r in rows],
+        "scorecard": _compute_tiny_to_big_scorecard(DEFAULT_ACCOUNT),
+        "audit": _run_website_integrity_audit(DEFAULT_ACCOUNT),
+    }
 
 
 @app.post("/api/admin/ncdp/insights/status")
