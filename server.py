@@ -17,6 +17,8 @@ import smtplib
 import sqlite3
 import threading
 import time
+import urllib.error
+import urllib.request
 from collections import defaultdict, deque
 from email.message import EmailMessage
 from datetime import datetime, timezone, timedelta
@@ -508,6 +510,21 @@ def init_db() -> None:
         )
         """
     )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS ai_usage (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            month_key TEXT NOT NULL,
+            day_key TEXT NOT NULL,
+            user_key TEXT NOT NULL,
+            role TEXT NOT NULL,
+            preset TEXT DEFAULT '',
+            created_ts INTEGER NOT NULL
+        )
+        """
+    )
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_ai_month ON ai_usage(month_key)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_ai_day_user ON ai_usage(day_key, user_key)")
     # Seed default admin account if not present
     adm_cnt = cur.execute("SELECT COUNT(*) FROM admin_auth").fetchone()[0]
     if adm_cnt == 0:
@@ -1253,6 +1270,292 @@ def api_events(
     limit: int = Query(default=150, le=500),
 ) -> List[Dict[str, Any]]:
     return tracker.get_events(account, ea_id=ea_id, limit=limit)
+
+
+# ==================== NCDP AI HERO (GEMINI 2.5 FLASH + HARD USAGE CAPS) ====================
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
+AI_MAX_MONTHLY_CALLS = int(os.environ.get("EA_UNIVERSE_AI_MONTHLY_CAP", "500"))
+AI_MEMBER_DAILY_CAP = int(os.environ.get("EA_UNIVERSE_AI_MEMBER_DAILY_CAP", "5"))
+
+EA_5Y_SUMMARY = (
+    "#1 ChronosApex FT (MQL5: Ncdp Hydra): 14-Pair Stat-Arb+AQR, $500->$24,054 (+4,711%), Pair PF 1.57, Max DD -22.19%, Calmar 4.72.\n"
+    "#2 ApexSingularity: 10-Engine Kalman+FX Butterfly, $500->$20,568 (+4,014%), PF 1.28, Max DD -21.94%.\n"
+    "#3 G8VV FullComp: G8 Strength+Stat-Arb, $500->$11,909 (+2,282%), PF 1.38, Max DD -19.94%.\n"
+    "#4 OmegaVelocity: FX-VIX Carry+Stat-Arb, $500->$4,411 (+782%), PF 1.24, Max DD -24.88%.\n"
+    "#5 ApexTrendBO: USDJPY H4 Donchian Calmar, $500->$3,361 (+572%), PF 1.35, Max DD -29.02%.\n"
+    "#6 KineticApex MS: 14-Pair Kalman+Positive Swap, $500->$3,024 (+505%), PF 1.25, Max DD -23.00%.\n"
+    "#7 PulseSniper UJ: USDJPY H4 Trend+M15 Snapback, $500->$1,703 (+241%), PF 1.37, Max DD -24.70%.\n"
+    "#8 HV Donchian UJ: USDJPY H4 Donchian+Pyramid, $500->$2,503 (+401%), PF 1.40, Max DD -27.25%."
+)
+
+
+def _get_gemini_key() -> str:
+    return os.environ.get("GEMINI_API_KEY", "").strip()
+
+
+def _get_ai_usage_counts(user_key: str = "") -> Dict[str, int]:
+    now_bkk = datetime.now(BKK_TZ)
+    mkey = now_bkk.strftime("%Y-%m")
+    dkey = now_bkk.strftime("%Y-%m-%d")
+    conn = sqlite3.connect(DB_PATH)
+    m_used = conn.execute("SELECT COUNT(*) FROM ai_usage WHERE month_key = ?", (mkey,)).fetchone()[0]
+    d_used = 0
+    if user_key:
+        d_used = conn.execute(
+            "SELECT COUNT(*) FROM ai_usage WHERE day_key = ? AND user_key = ?", (dkey, user_key)
+        ).fetchone()[0]
+    conn.close()
+    return {
+        "month_used": int(m_used),
+        "month_cap": AI_MAX_MONTHLY_CALLS,
+        "day_used": int(d_used),
+        "member_daily_cap": AI_MEMBER_DAILY_CAP,
+    }
+
+
+def _record_ai_usage(user_key: str, role: str, preset: str) -> None:
+    now = int(time.time())
+    now_bkk = datetime.now(BKK_TZ)
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute(
+        "INSERT INTO ai_usage (month_key, day_key, user_key, role, preset, created_ts) VALUES (?, ?, ?, ?, ?, ?)",
+        (now_bkk.strftime("%Y-%m"), now_bkk.strftime("%Y-%m-%d"), user_key, role, preset[:32], now),
+    )
+    conn.commit()
+    conn.close()
+
+
+def _build_quant_context(account: int, include_admin_details: bool) -> Dict[str, Any]:
+    st = tracker.build_state(account)
+    acc = st.get("account", {})
+    summ = st.get("summary", {})
+    eas = st.get("eas", [])
+    opens = st.get("open_orders", [])
+    closed = st.get("closed_orders", [])
+    radar = st.get("scanning_radar", [])
+    g8 = st.get("g8_matrix", {}) or {}
+
+    over_spreads = [
+        f"{p['symbol']} ({p['spread_pips']:.1f}p)"
+        for p in radar
+        if p.get("spread_pips") is not None and float(p["spread_pips"]) > 3.0
+    ]
+    offline_eas = [e["short_name"] for e in eas if not e.get("is_live")]
+    paused_eas = [f"{e['short_name']} ({e.get('status', '')})" for e in eas if "PAUS" in str(e.get("status", "")).upper() or "COOLDOWN" in str(e.get("status", "")).upper()]
+
+    # Closed trade breakdown by EA & Pair & BKK hour (excluding unmapped 'other')
+    by_ea: Dict[str, Dict[str, Any]] = {}
+    by_pair: Dict[str, Dict[str, Any]] = {}
+    by_hour: Dict[str, float] = defaultdict(float)
+    for c in closed:
+        eid = c.get("ea_id") or "other"
+        if eid == "other":
+            continue
+        pl = float(c.get("net_profit", 0.0))
+        rec = by_ea.setdefault(c.get("ea_name") or eid, {"trades": 0, "wins": 0, "pl": 0.0})
+        rec["trades"] += 1
+        if pl > 0:
+            rec["wins"] += 1
+        rec["pl"] += pl
+
+        sym = c.get("symbol", "?")
+        pr = by_pair.setdefault(sym, {"trades": 0, "pl": 0.0})
+        pr["trades"] += 1
+        pr["pl"] += pl
+
+        tb = str(c.get("close_time_bkk") or "")
+        if len(tb) >= 13:
+            hr = tb[11:13] + ":00 BKK"
+            by_hour[hr] += pl
+
+    ea_lines = []
+    for e in eas:
+        s = e.get("stats") or {}
+        ea_lines.append(
+            f"#{e['slot']} {e['short_name']} | live={e['is_live']} | status={e['status']} | open={e['open_count']} fl=${e.get('floating_pl',0):+.2f} | closed={s.get('trades',0)} net=${s.get('net_pl',0):+.2f} | dd=-{e.get('max_dd_pct',0):.2f}%/{e.get('max_dd_limit_pct',28):.0f}% | trend={e.get('trend_text','')}"
+        )
+
+    open_lines = [
+        f"{o.get('ea_name')} {o.get('direction')} {o.get('lots')}L {o.get('symbol')} net=${float(o.get('net_profit',0)):+.2f}"
+        for o in opens[:15]
+    ]
+
+    g8_scores = g8.get("g8_scores") or {}
+    g8_sorted = sorted(g8_scores.items(), key=lambda x: x[1], reverse=True)
+    g8_str = ", ".join(f"{k}:{v:+.2f}" for k, v in g8_sorted) if g8_sorted else "N/A"
+
+    summary_text = (
+        f"Time(BKK): {st.get('server_time_bkk')}\n"
+        f"Portfolio: Equity=${acc.get('equity',0):.2f}, Balance=${acc.get('balance',0):.2f}, Floating=${acc.get('profit',0):+.2f}, TodayRealized=${summ.get('today_realized_pl',0):+.2f}, Open={summ.get('open_count',0)}, LiveEAs={summ.get('live_ea_count',0)}/{summ.get('total_ea_count',8)}, HWM=${summ.get('hwm_equity',0):.2f}, WorstDD=-{summ.get('worst_dd_pct',0):.2f}%\n"
+        f"Next News: {summ.get('next_news', 'None')}\n"
+        f"G8 Strength (Disp {g8.get('g8_dispersion',0):.2f}): {g8_str}\n"
+        f"High Spread (>3.0p): {', '.join(over_spreads) if over_spreads else 'None'}\n"
+        f"Offline EAs: {', '.join(offline_eas) if offline_eas else 'None'}\n"
+        f"Paused EAs: {', '.join(paused_eas) if paused_eas else 'None'}\n"
+        f"Open Positions:\n  " + ("\n  ".join(open_lines) if open_lines else "None") + "\n"
+        f"EA Fleet Status:\n  " + "\n  ".join(ea_lines)
+    )
+    if include_admin_details and by_pair:
+        pair_txt = ", ".join(f"{k}({v['trades']}t, ${v['pl']:+.2f})" for k, v in sorted(by_pair.items(), key=lambda x: x[1]["pl"]))
+        hr_txt = ", ".join(f"{k}: ${v:+.2f}" for k, v in sorted(by_hour.items(), key=lambda x: x[1])[:6])
+        summary_text += f"\nClosed EA Trades by Pair: {pair_txt}\nWorst BKK Hours: {hr_txt}"
+
+    return {
+        "summary_text": summary_text,
+        "offline_eas": offline_eas,
+        "paused_eas": paused_eas,
+        "over_spreads": over_spreads,
+        "equity": acc.get("equity", 0),
+        "balance": acc.get("balance", 0),
+        "floating": acc.get("profit", 0),
+        "live_count": summ.get("live_ea_count", 0),
+        "total_count": summ.get("total_ea_count", 8),
+    }
+
+
+def _call_gemini_flash(system_instruction: str, user_prompt: str) -> tuple[bool, str]:
+    api_key = _get_gemini_key()
+    if not api_key:
+        return False, "NO_API_KEY"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={api_key}"
+    body = {
+        "system_instruction": {"parts": [{"text": system_instruction}]},
+        "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+        "generationConfig": {
+            "temperature": 0.45,
+            "maxOutputTokens": 900,
+        },
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        cands = data.get("candidates") or []
+        if not cands:
+            return False, "No response from Gemini."
+        parts = (cands[0].get("content") or {}).get("parts") or []
+        text = "".join(p.get("text", "") for p in parts).strip()
+        return (True, text) if text else (False, "Empty response from Gemini.")
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode("utf-8", errors="replace")
+        if e.code == 429:
+            return False, "Gemini Free Tier rate limit reached briefly — please retry in 30 seconds."
+        return False, f"Gemini API error ({e.code}): {raw[:180]}"
+    except Exception as exc:
+        return False, f"Gemini connection error: {exc}"
+
+
+@app.get("/api/ai/status")
+def api_ai_status(
+    authorization: str = Header(default=""),
+    email: str = Query(default=""),
+) -> Dict[str, Any]:
+    is_admin = bool(_verify_admin_token(authorization))
+    ukey = "admin" if is_admin else email.strip().lower()
+    usage = _get_ai_usage_counts(ukey)
+    return {
+        "ok": True,
+        "configured": bool(_get_gemini_key()),
+        "model": GEMINI_MODEL,
+        "role": "admin" if is_admin else "member",
+        **usage,
+    }
+
+
+@app.post("/api/ai/ask")
+def api_ai_ask(
+    payload: Dict[str, Any],
+    request: Request,
+    authorization: str = Header(default=""),
+) -> Dict[str, Any]:
+    if not _check_rate_limit("ai_ask", _client_ip(request), limit=20, window_sec=600):
+        return {"ok": False, "error": "Please slow down — too many AI requests in a short time."}
+
+    is_admin = bool(_verify_admin_token(authorization))
+    role = "admin" if is_admin else "member"
+    user_key = "admin"
+    if not is_admin:
+        email = str(payload.get("email", "")).strip().lower()
+        passcode = str(payload.get("passcode", "")).strip()
+        conn = sqlite3.connect(DB_PATH)
+        member = _auth_member(conn, email, passcode)
+        conn.close()
+        if not member:
+            return {"ok": False, "error": "Please sign in as a Member or Admin to use NCDP AI Hero."}
+        user_key = member["email"]
+
+    usage = _get_ai_usage_counts(user_key)
+    if usage["month_used"] >= usage["month_cap"]:
+        return {"ok": False, "error": f"Monthly AI cap reached ({usage['month_used']}/{usage['month_cap']}). Resets next month."}
+    if not is_admin and usage["day_used"] >= usage["member_daily_cap"]:
+        return {"ok": False, "error": f"Daily member limit reached ({usage['day_used']}/{usage['member_daily_cap']} today). Try again tomorrow!"}
+
+    account = int(payload.get("account", DEFAULT_ACCOUNT))
+    preset = str(payload.get("preset", "")).strip().lower()[:32]
+    prompt = str(payload.get("prompt", "")).strip()[:800]
+    if not prompt and not preset:
+        return {"ok": False, "error": "Please enter a question or click a quick action."}
+
+    ctx = _build_quant_context(account, include_admin_details=is_admin)
+
+    preset_prompts = {
+        "health": "Run a concise 6-point Fleet Health Check across all 8 EAs, live equity/floating risk, spread spikes, DD limits, and upcoming Tier-1 news. Highlight anything needing immediate attention.",
+        "troubleshoot": "Troubleshoot any paused, offline, high-DD, or spread-blocked EAs right now. Explain the exact root cause and actionable fix.",
+        "lessons": "Analyze the closed and open trades across our 8 EAs. What patterns (pairs, sessions, EAs) are winning vs losing, and what concrete lessons should we apply?",
+        "boost": "Think out of the box like a senior quant: propose 3 concrete, testable ideas to boost risk-adjusted profit (Calmar/PF) across this 8-EA portfolio (e.g., G8 dispersion gating, cross-EA correlation cap, session filters) that we can backtest in MT5.",
+        "regime": "Explain the current live market regime using the G8 Currency Strength, dispersion, and active spreads in simple, clear language for a trader.",
+        "best_ea": "Compare the 8 EAs' 5-year MT5 verified backtests and recommend which EA fits conservative, balanced, or aggressive traders — highlighting #1 ChronosApex FT (Ncdp Hydra) on MQL5 Market.",
+        "risk": "Explain how EA Universe protects capital (HWM DD tiers, Daily Circuit Breaker, Tier-1 News Guard, Max Spread filter) in plain language.",
+        "mql5": "Guide a member on how to evaluate these EAs (5Y Every-Tick + 2x Spread Stress + Live Real XM tracking) and get started via MQL5 Market or by messaging Admin.",
+    }
+    final_question = prompt or preset_prompts.get(preset, "Give a brief status overview of EA Universe.")
+
+    if is_admin:
+        sys_inst = (
+            "You are NCDP AI Hero — the private Senior Quant Engineer & Trading Operations Copilot for EA Universe (www.eauniverse.trade). "
+            "Your job: (1) Check fleet health, (2) Troubleshoot paused/stale/losing EAs, (3) Learn from real trade data, "
+            "(4) Find concrete root-cause solutions, (5) Suggest testable .set/risk improvements, and (6) Think out of the box to boost risk-adjusted profit. "
+            "Be sharp, data-driven, concise (bullet points), and ALWAYS remind that parameter changes should be MT5 5Y Every-Tick verified before live deployment. "
+            "Never fabricate numbers; use ONLY the live telemetry and 5Y MT5 data provided."
+        )
+    else:
+        sys_inst = (
+            "You are NCDP AI — the friendly Quant Guide for EA Universe (www.eauniverse.trade). "
+            "Help members understand live market conditions, G8 currency strength, risk guardrails, and the 8 EAs' verified 5-year MT5 backtests. "
+            "When relevant, mention that #1 ChronosApex FT is available on MQL5 Market as 'Ncdp Hydra' and members can click any EA card to see its full 5Y backtest & YouTube walkthrough, or message Admin at ncdpkt@gmail.com. "
+            "Keep answers clear, concise, educational (not financial advice), and NEVER reveal internal account numbers or private admin details."
+        )
+
+    full_user_msg = (
+        f"=== LIVE PORTFOLIO TELEMETRY ===\n{ctx['summary_text']}\n\n"
+        f"=== VERIFIED 5-YEAR MT5 BACKTEST SUMMARY ===\n{EA_5Y_SUMMARY}\n\n"
+        f"=== USER REQUEST ===\n{final_question}"
+    )
+
+    ok, reply = _call_gemini_flash(sys_inst, full_user_msg)
+    if not ok and reply == "NO_API_KEY":
+        # Graceful deterministic diagnostic fallback until GEMINI_API_KEY is added on Railway!
+        diag = (
+            f"⚡ **NCDP Live Diagnostic Snapshot** *(Free Gemini API Key not connected yet)*\n\n"
+            f"• **Fleet:** {ctx['live_count']}/{ctx['total_count']} EAs Live | Equity `${ctx['equity']:.2f}` | Balance `${ctx['balance']:.2f}` | Floating `${ctx['floating']:+.2f}`\n"
+            f"• **Offline EAs:** {', '.join(ctx['offline_eas']) if ctx['offline_eas'] else 'None (All Online ✅)'}\n"
+            f"• **Paused EAs:** {', '.join(ctx['paused_eas']) if ctx['paused_eas'] else 'None ✅'}\n"
+            f"• **High Spreads (>3.0p):** {', '.join(ctx['over_spreads']) if ctx['over_spreads'] else 'All spreads normal ✅'}\n\n"
+            f"🔑 **To activate full AI reasoning ($0 Free Tier):** Get a free API key at `aistudio.google.com/apikey` and add `GEMINI_API_KEY` in Railway → Variables."
+        )
+        return {"ok": True, "reply": diag, "mode": "diagnostic_only", "usage": usage}
+
+    if not ok:
+        return {"ok": False, "error": reply}
+
+    _record_ai_usage(user_key, role, preset or "chat")
+    new_usage = _get_ai_usage_counts(user_key)
+    return {"ok": True, "reply": reply, "mode": role, "usage": new_usage}
 
 
 # ==================== MEMBERS, LOGIN, INDIVIDUAL MESSAGING & STAR RATINGS ====================
