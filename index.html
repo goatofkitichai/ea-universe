@@ -1877,13 +1877,14 @@
       const use2027 = (eqRange === '2027' && Boolean(sum.is_2027_active));
       const eaPerf = d.eas.map(ea => {
         const realized = use2027 ? (ea.stats?.net_pl_2027 ?? 0) : (ea.stats?.net_pl ?? 0);
+        const floating = Number(ea.floating_pl || 0);
         const stUp = String(ea.status || '').toUpperCase();
         const paused = ea.is_live && (stUp.includes('PAUS') || stUp.includes('COOLDOWN') || stUp.includes('KILL'));
-        return { id: ea.id, slot: ea.slot, name: ea.short_name, total: realized + (ea.floating_pl || 0), live: ea.is_live, paused, status: ea.status || '', open: ea.open_count };
+        return { id: ea.id, slot: ea.slot, name: ea.short_name, floating, realized, total: realized + floating, live: ea.is_live, paused, status: ea.status || '', open: ea.open_count };
       });
-      const totalGain = eaPerf.filter(x => x.total > 0).reduce((s, x) => s + x.total, 0);
-      const totalLoss = eaPerf.filter(x => x.total < 0).reduce((s, x) => s + x.total, 0);
-      const maxAbs = Math.max(1, ...eaPerf.map(x => Math.abs(x.total)));
+      const totalFloat = eaPerf.reduce((s, x) => s + x.floating, 0);
+      const totalReal  = eaPerf.reduce((s, x) => s + x.realized, 0);
+      const maxAbs = Math.max(1, ...eaPerf.map(x => Math.max(Math.abs(x.floating), Math.abs(x.realized))));
 
       return `
       <div class="${isDark ? 'mode-midnight' : 'mode-sky'} w-full lg:h-[calc(100vh-44px)] lg:overflow-hidden flex flex-col px-3 sm:px-5 py-3 sm:py-3.5 gap-3 sm:gap-3.5">
@@ -2117,36 +2118,50 @@
                 </button>
               </div>
               <div class="flex items-center gap-1 font-mono text-[10px] font-bold">
-                <span class="rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-400 px-1.5 py-0.5">+$${totalGain.toFixed(2)}</span>
-                <span class="rounded bg-rose-500/15 border border-rose-400/30 text-rose-400 px-1.5 py-0.5">-$${Math.abs(totalLoss).toFixed(2)}</span>
+                <span class="rounded px-1.5 py-0.5 border ${totalFloat >= 0 ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-400' : 'bg-rose-500/15 border-rose-400/30 text-rose-400'}">Fl ${fmtMoney(totalFloat)}</span>
+                <span class="rounded px-1.5 py-0.5 border ${totalReal >= 0 ? 'bg-sky-500/15 border-sky-400/30 text-sky-300' : 'bg-rose-500/15 border-rose-400/30 text-rose-400'}">Real ${fmtMoney(totalReal)}</span>
               </div>
             </div>
 
             ${centerTab === 'eas' ? `
-              <div class="space-y-1 overflow-y-auto pr-1 flex-1 min-h-0">
+              <div class="grid grid-cols-12 items-center gap-1 px-1.5 pb-0.5 text-[9px] font-mono uppercase tracking-wider text-slate-400 border-b border-white/10 shrink-0">
+                <div class="col-span-6">EA Agent</div>
+                <div class="col-span-2 text-center">P/L Bar</div>
+                <div class="col-span-2 text-right">Float</div>
+                <div class="col-span-2 text-right">Realized</div>
+              </div>
+              <div class="space-y-0.5 overflow-y-auto pr-1 flex-1 min-h-0">
                 ${eaPerf.map(it => {
-                  const pct = Math.min(100, (Math.abs(it.total) / maxAbs) * 100);
-                  const pos = it.total > 0, neg = it.total < 0;
+                  const barVal = it.floating !== 0 ? it.floating : it.realized;
+                  const pct = Math.min(100, (Math.abs(barVal) / maxAbs) * 100);
+                  const pos = barVal > 0, neg = barVal < 0;
                   const rt = getEARating(it.id);
                   const mkt = getMarketName(it.id);
                   const dotCls = !it.live ? 'bg-slate-500' : (it.paused ? 'bg-amber-400' : 'bg-emerald-400');
                   const dotTitle = !it.live ? 'Offline / No Heartbeat' : (it.paused ? `Paused: ${it.status}` : `Online & Active: ${it.status}`);
+                  const flCls = it.floating > 0 ? 'text-emerald-400' : (it.floating < 0 ? 'text-rose-400' : 'text-slate-500');
+                  const rlCls = it.realized > 0 ? 'text-emerald-400' : (it.realized < 0 ? 'text-rose-400' : 'text-slate-500');
                   return `
-                  <button onclick="openEA('${it.id}')" title="${dotTitle}" class="w-full grid grid-cols-12 items-center gap-1 text-[11px] rounded-lg px-1.5 py-0.5 ${isDark ? 'hover:bg-sky-400/15' : 'hover:bg-sky-100/70'} transition text-left">
+                  <button onclick="openEA('${it.id}')" title="${dotTitle}" class="w-full grid grid-cols-12 items-center gap-1 text-[11px] rounded-lg px-1.5 py-0.5 hover:bg-sky-400/15 transition text-left">
                     <div class="col-span-6 flex items-center gap-1.5 min-w-0">
                       <span class="h-2 w-2 rounded-full shrink-0 ${dotCls}"></span>
                       <span class="font-semibold truncate text-slate-100">${it.slot}. ${it.name}${mkt ? ` <span class="text-sky-300 font-mono text-[10px]">(${mkt})</span>` : ''}</span>
                       ${it.paused ? '<span class="shrink-0 rounded bg-amber-400/20 border border-amber-300/40 px-1 py-0 text-[8.5px] font-mono font-bold text-amber-300">PAUSED</span>' : ''}
                       <span class="shrink-0 font-mono text-[9.5px] ${rt.count > 0 ? 'text-amber-400 font-bold' : 'text-slate-600'}">${rt.count > 0 ? '★' + rt.avg.toFixed(1) : '★—'}</span>
                     </div>
-                    <div class="col-span-2 flex justify-end items-center pr-1 border-r border-slate-700 h-3.5">
-                      ${neg ? `<div class="h-2 rounded-l-full bg-gradient-to-l from-rose-500 to-rose-400" style="width:${Math.max(10, pct)}%"></div>` : ''}
+                    <div class="col-span-2 grid grid-cols-2 items-center h-3.5">
+                      <div class="flex justify-end items-center pr-0.5 border-r border-slate-700 h-full">
+                        ${neg ? `<div class="h-2 rounded-l-full bg-gradient-to-l from-rose-500 to-rose-400" style="width:${Math.max(15, pct)}%"></div>` : ''}
+                      </div>
+                      <div class="flex justify-start items-center pl-0.5 h-full">
+                        ${pos ? `<div class="h-2 rounded-r-full bg-gradient-to-r from-sky-400 to-emerald-400" style="width:${Math.max(15, pct)}%"></div>` : ''}
+                      </div>
                     </div>
-                    <div class="col-span-2 flex justify-start items-center pl-1 h-3.5">
-                      ${pos ? `<div class="h-2 rounded-r-full bg-gradient-to-r from-sky-400 to-emerald-400" style="width:${Math.max(10, pct)}%"></div>` : ''}
+                    <div class="col-span-2 text-right font-mono text-[10px] font-bold tabular ${flCls}">
+                      ${fmtMoney(it.floating)}
                     </div>
-                    <div class="col-span-2 text-right font-mono text-[10.5px] font-bold tabular ${pos ? 'text-emerald-400' : neg ? 'text-rose-400' : 'text-slate-400'}">
-                      ${fmtMoney(it.total)}
+                    <div class="col-span-2 text-right font-mono text-[10px] font-bold tabular ${rlCls}">
+                      ${fmtMoney(it.realized)}
                     </div>
                   </button>`;
                 }).join('')}
@@ -2371,36 +2386,39 @@
                 </div>
               ` : ''}
 
-              <!-- Live Real-XM Performance Card -->
+              <!-- Live Real-XM Performance Card (Separate Floating & Realized P/L) -->
               ${(() => {
                 const st = ea.stats || { trades: 0, wins: 0, losses: 0, win_rate: 0, profit_factor: 0, net_pl: 0, trades_2027: 0, net_pl_2027: 0 };
-                const totalLive = (st.net_pl || 0) + (ea.floating_pl || 0);
+                const flVal = Number(ea.floating_pl || 0);
+                const rlVal = Number(st.net_pl || 0);
                 return `
-                <div class="rounded-xl p-3 border ${isDark ? 'bg-sky-500/10 border-sky-400/30' : 'bg-sky-50 border-sky-200'}">
-                  <div class="flex items-center justify-between mb-2">
-                    <span class="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider ${isDark ? 'text-sky-300' : 'text-sky-800'}">
+                <div class="rounded-xl p-3 border bg-sky-500/10 border-sky-400/30">
+                  <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <span class="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-sky-300">
                       <span class="live-dot"></span> Live XM Performance (${d.account.server})
                     </span>
-                    <span class="font-mono text-xs font-extrabold ${totalLive >= 0 ? 'text-emerald-400' : 'text-rose-400'}">
-                      Net ${fmtMoney(totalLive)}
-                    </span>
+                    <div class="flex items-center gap-2 font-mono text-[11px] font-extrabold">
+                      <span class="${flVal > 0 ? 'text-emerald-400' : (flVal < 0 ? 'text-rose-400' : 'text-slate-300')}">Fl ${fmtMoney(flVal)}</span>
+                      <span class="text-slate-500">·</span>
+                      <span class="${rlVal > 0 ? 'text-emerald-400' : (rlVal < 0 ? 'text-rose-400' : 'text-slate-300')}">Real ${fmtMoney(rlVal)}</span>
+                    </div>
                   </div>
                   <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[10.5px]">
-                    <div class="rounded-lg px-2 py-1.5 ${isDark ? 'bg-white/5' : 'bg-white'}">
-                      <div class="text-[9px] ${isDark ? 'text-slate-400' : 'text-slate-500'}">Realized</div>
-                      <div class="font-bold ${(st.net_pl||0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${fmtMoney(st.net_pl)}</div>
+                    <div class="rounded-lg px-2 py-1.5 bg-white/5">
+                      <div class="text-[9px] text-slate-400">Floating P/L</div>
+                      <div class="font-bold ${flVal > 0 ? 'text-emerald-400' : (flVal < 0 ? 'text-rose-400' : 'text-slate-300')}">${fmtMoney(flVal)}</div>
                     </div>
-                    <div class="rounded-lg px-2 py-1.5 ${isDark ? 'bg-white/5' : 'bg-white'}">
-                      <div class="text-[9px] ${isDark ? 'text-slate-400' : 'text-slate-500'}">2027+ P/L</div>
-                      <div class="font-bold ${(st.net_pl_2027||0) >= 0 ? 'text-amber-300' : 'text-rose-400'}">${fmtMoney(st.net_pl_2027)}</div>
+                    <div class="rounded-lg px-2 py-1.5 bg-white/5">
+                      <div class="text-[9px] text-slate-400">Realized P/L</div>
+                      <div class="font-bold ${rlVal > 0 ? 'text-emerald-400' : (rlVal < 0 ? 'text-rose-400' : 'text-slate-300')}">${fmtMoney(rlVal)}</div>
                     </div>
-                    <div class="rounded-lg px-2 py-1.5 ${isDark ? 'bg-white/5' : 'bg-white'}">
-                      <div class="text-[9px] ${isDark ? 'text-slate-400' : 'text-slate-500'}">Win Rate</div>
-                      <div class="font-bold ${isDark ? 'text-white' : 'text-slate-900'}">${Number(st.win_rate||0).toFixed(1)}% (${st.wins||0}W/${st.losses||0}L)</div>
+                    <div class="rounded-lg px-2 py-1.5 bg-white/5">
+                      <div class="text-[9px] text-slate-400">Win Rate</div>
+                      <div class="font-bold text-white">${Number(st.win_rate||0).toFixed(1)}% (${st.wins||0}W/${st.losses||0}L)</div>
                     </div>
-                    <div class="rounded-lg px-2 py-1.5 ${isDark ? 'bg-white/5' : 'bg-white'}">
-                      <div class="text-[9px] ${isDark ? 'text-slate-400' : 'text-slate-500'}">Live PF</div>
-                      <div class="font-bold ${isDark ? 'text-sky-300' : 'text-sky-800'}">${Number(st.profit_factor||0).toFixed(2)} · ${st.trades||0}T</div>
+                    <div class="rounded-lg px-2 py-1.5 bg-white/5">
+                      <div class="text-[9px] text-slate-400">Live PF</div>
+                      <div class="font-bold text-sky-300">${Number(st.profit_factor||0).toFixed(2)} · ${st.trades||0}T</div>
                     </div>
                   </div>
                 </div>`;
