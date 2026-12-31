@@ -583,9 +583,10 @@
         const aud = ncdpAudit || { passed: 8, total: 8, all_healthy: true };
         scEl.innerHTML = `
           <div class="rounded-lg bg-white/5 border border-amber-400/25 px-2.5 py-1.5">
-            <div class="text-[9px] text-amber-300/80 uppercase">🎯 Tiny → Big Target</div>
+            <div class="text-[9px] text-amber-300/80 uppercase">🎯 Tiny → Big (2027: $${Number(sc.target_2027||50000).toLocaleString()})</div>
             <div class="font-bold text-white text-xs mt-0.5">${fmtUSD(sc.equity)} <span class="text-slate-400 text-[9.5px]">/ $${Number(sc.next_milestone).toLocaleString()}</span></div>
             <div class="w-full h-1 bg-white/10 rounded-full mt-1 overflow-hidden"><div class="h-full bg-gradient-to-r from-amber-400 to-emerald-400" style="width:${sc.progress_pct}%"></div></div>
+            <div class="text-[8.5px] text-amber-200/80 mt-0.5">2027 Goal: ${Number(sc.target_2027_pct||0).toFixed(2)}% of $50K</div>
           </div>
           <div class="rounded-lg bg-white/5 border border-sky-400/25 px-2.5 py-1.5">
             <div class="text-[9px] text-sky-300/80 uppercase">⚡ Active Capital</div>

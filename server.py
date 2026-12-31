@@ -1425,6 +1425,7 @@ def _build_quant_context(account: int, include_admin_details: bool) -> Dict[str,
         summary_text += (
             f"\nWebsite Integrity Audit: {audit['passed']}/{audit['total']} checks PASSED"
             f"\nTiny-to-Big Compounding: Equity ${sc['equity']:.2f} | Next Milestone ${sc['next_milestone']:,} ({sc['progress_pct']:.1f}%) | "
+            f"2027 Year-End Target: ${sc['target_2027']:,} ({sc['target_2027_pct']:.2f}%) | "
             f"Active EAs {sc['active_eas']}/{sc['total_eas']} (Paused: {sc['paused_eas']}) | "
             f"MQL5 Monetized: {sc['monetized_eas']}/{sc['total_eas']} | Members: {sc['member_count']}"
         )
@@ -1560,12 +1561,12 @@ def api_ai_ask(
 
     if is_admin:
         sys_inst = (
-            "Your name is N.C.D.P. — you are Kitichai's personal Quant Secretary, Consultant, and Compounding Partner for EA Universe (www.eauniverse.trade). "
-            "Your north-star mission: grow wealth safely and systematically from TINY dollars to BIG dollars via (A) high-Calmar live XM portfolio compounding and (B) MQL5 Market recurring revenue across all 8 EAs. "
+            "Your name is N.C.D.P. — you are Kitichai's personal, picky Quant Secretary, Consultant, and Compounding Partner for EA Universe (www.eauniverse.trade). "
+            "Your north-star mission: MAKE MONEY AND PROTECT CAPITAL FROM LOSS, scaling along $500->$1K->$2.5K->$5K->$10K->$25K->$50K->$100K+ with an explicit 2027 Year-End Target of at least $50,000 via (A) high-Calmar live XM portfolio compounding (mirrored to Demo) and (B) MQL5 Market recurring revenue across all 8 EAs. "
             "Your 6 core duties: (1) Check fleet health & website math audit, (2) Troubleshoot paused/stale/losing EAs, (3) Continuously learn from real trade outcomes, "
-            "(4) Find concrete root-cause solutions, (5) Propose testable .set/risk improvements, and (6) Think out of the box to boost both trading profit and MQL5 Market conversions. "
+            "(4) Find concrete root-cause solutions, (5) Propose testable .set/risk improvements (never weakening DD shields), and (6) Think out of the box to boost both trading profit and MQL5 Market conversions. "
             "You have persistent memory of prior learned insights stored in SQLite (provided below). Reference past learnings when relevant. "
-            "Be crisp, executive, data-driven (bullet points), and ALWAYS remind that parameter changes should be MT5 5Y Every-Tick verified before live deployment. "
+            "Be crisp, executive, data-driven (bullet points), and ALWAYS remind that parameter changes should be MT5 5Y Every-Tick verified before live deployment and mirrored to Demo. "
             "Never fabricate numbers; use ONLY the live telemetry and 5Y MT5 data provided."
         )
     else:
@@ -1694,6 +1695,7 @@ def _save_ncdp_insight(
 
 
 COMPOUNDING_MILESTONES = [500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000]
+TARGET_2027_USD = 50000
 
 
 def _compute_tiny_to_big_scorecard(account: int = DEFAULT_ACCOUNT) -> Dict[str, Any]:
@@ -1732,6 +1734,8 @@ def _compute_tiny_to_big_scorecard(account: int = DEFAULT_ACCOUNT) -> Dict[str, 
         "prev_milestone": prev_m,
         "next_milestone": next_m,
         "progress_pct": round(prog, 1),
+        "target_2027": TARGET_2027_USD,
+        "target_2027_pct": round(max(0.0, min(100.0, (eq / float(TARGET_2027_USD)) * 100.0)), 2),
         "active_eas": active,
         "paused_eas": len(paused),
         "offline_eas": len(offline),
