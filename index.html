@@ -1877,7 +1877,9 @@
       const use2027 = (eqRange === '2027' && Boolean(sum.is_2027_active));
       const eaPerf = d.eas.map(ea => {
         const realized = use2027 ? (ea.stats?.net_pl_2027 ?? 0) : (ea.stats?.net_pl ?? 0);
-        return { id: ea.id, slot: ea.slot, name: ea.short_name, total: realized + (ea.floating_pl || 0), live: ea.is_live, open: ea.open_count };
+        const stUp = String(ea.status || '').toUpperCase();
+        const paused = ea.is_live && (stUp.includes('PAUS') || stUp.includes('COOLDOWN') || stUp.includes('KILL'));
+        return { id: ea.id, slot: ea.slot, name: ea.short_name, total: realized + (ea.floating_pl || 0), live: ea.is_live, paused, status: ea.status || '', open: ea.open_count };
       });
       const totalGain = eaPerf.filter(x => x.total > 0).reduce((s, x) => s + x.total, 0);
       const totalLoss = eaPerf.filter(x => x.total < 0).reduce((s, x) => s + x.total, 0);
@@ -2127,11 +2129,14 @@
                   const pos = it.total > 0, neg = it.total < 0;
                   const rt = getEARating(it.id);
                   const mkt = getMarketName(it.id);
+                  const dotCls = !it.live ? 'bg-slate-500' : (it.paused ? 'bg-amber-400' : 'bg-emerald-400');
+                  const dotTitle = !it.live ? 'Offline / No Heartbeat' : (it.paused ? `Paused: ${it.status}` : `Online & Active: ${it.status}`);
                   return `
-                  <button onclick="openEA('${it.id}')" class="w-full grid grid-cols-12 items-center gap-1 text-[11px] rounded-lg px-1.5 py-0.5 ${isDark ? 'hover:bg-sky-400/15' : 'hover:bg-sky-100/70'} transition text-left">
+                  <button onclick="openEA('${it.id}')" title="${dotTitle}" class="w-full grid grid-cols-12 items-center gap-1 text-[11px] rounded-lg px-1.5 py-0.5 ${isDark ? 'hover:bg-sky-400/15' : 'hover:bg-sky-100/70'} transition text-left">
                     <div class="col-span-6 flex items-center gap-1.5 min-w-0">
-                      <span class="h-1.5 w-1.5 rounded-full shrink-0 ${it.live ? 'bg-amber-400' : 'bg-slate-500'}"></span>
+                      <span class="h-2 w-2 rounded-full shrink-0 ${dotCls}"></span>
                       <span class="font-semibold truncate text-slate-100">${it.slot}. ${it.name}${mkt ? ` <span class="text-sky-300 font-mono text-[10px]">(${mkt})</span>` : ''}</span>
+                      ${it.paused ? '<span class="shrink-0 rounded bg-amber-400/20 border border-amber-300/40 px-1 py-0 text-[8.5px] font-mono font-bold text-amber-300">PAUSED</span>' : ''}
                       <span class="shrink-0 font-mono text-[9.5px] ${rt.count > 0 ? 'text-amber-400 font-bold' : 'text-slate-600'}">${rt.count > 0 ? '★' + rt.avg.toFixed(1) : '★—'}</span>
                     </div>
                     <div class="col-span-2 flex justify-end items-center pr-1 border-r border-slate-700 h-3.5">
