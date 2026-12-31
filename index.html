@@ -477,7 +477,7 @@
         const isAdm = Boolean(adminAuth && adminAuth.token);
         box.innerHTML = `
           <div class="rounded-xl bg-white/5 border border-sky-400/20 p-3.5 text-slate-300 space-y-1.5">
-            <div class="font-display font-bold text-amber-300 text-xs">${isAdm ? '👑 Welcome back, Admin!' : '☀ Welcome to NCDP AI Hero!'}</div>
+            <div class="font-display font-bold text-amber-300 text-xs">${isAdm ? '👑 Welcome back, Admin!' : '☀ Welcome to N.C.D.P.!'}</div>
             <p class="leading-relaxed text-[11.5px]">${isAdm
               ? 'I read your live 8-EA XM telemetry, spreads, G8 strength, and closed trades in real time. Tap a chip above to run a Health Check, Troubleshoot paused EAs, Learn from closed trades, or brainstorm profit-boosting upgrades.'
               : 'Ask me anything about our live real-XM portfolio, G8 currency strength, risk guardrails, or which of our 8 verified EAs (including Ncdp Hydra on MQL5 Market) fits your style.'}</p>
@@ -493,11 +493,11 @@
                 ? 'bg-sky-500/20 border-sky-400/40 text-sky-50'
                 : 'bg-white/5 border-amber-400/25 text-slate-100'
             }">
-              <div class="text-[9.5px] font-mono mb-1 ${isUser ? 'text-sky-300' : 'text-amber-300'}">${isUser ? 'You' : '✦ NCDP AI Hero'}</div>
+              <div class="text-[9.5px] font-mono mb-1 ${isUser ? 'text-sky-300' : 'text-amber-300'}">${isUser ? 'You' : '✦ N.C.D.P.'}</div>
               <div class="break-words">${isUser ? fmtAIMarkdown(m.text) : fmtAIMarkdown(m.text)}</div>
             </div>
           </div>`;
-      }).join('') + (aiBusy ? `<div class="text-[11px] font-mono text-amber-300 animate-pulse px-2">✦ NCDP AI is analyzing live XM telemetry...</div>` : '');
+      }).join('') + (aiBusy ? `<div class="text-[11px] font-mono text-amber-300 animate-pulse px-2">✦ N.C.D.P. is analyzing live XM telemetry...</div>` : '');
       box.scrollTop = box.scrollHeight;
     }
 
@@ -598,7 +598,7 @@
               <span class="text-[9.5px] font-mono text-slate-400">${(ins.created_bkk || '').slice(5, 16)} BKK</span>
             </div>
             <div class="font-display font-bold text-sm text-white">${ins.title}</div>
-            <div class="text-slate-200 leading-relaxed whitespace-pre-wrap text-[11.5px]">${formatAIText(ins.body)}</div>
+            <div class="text-slate-200 leading-relaxed whitespace-pre-wrap text-[11.5px]">${fmtAIMarkdown(ins.body)}</div>
             <div class="flex items-center justify-end gap-2 pt-1">
               ${!isApplied ? `<button onclick="setInsightStatus(${ins.id}, 'applied')" class="rounded-md bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 px-2.5 py-1 text-[10px] font-mono font-bold text-emerald-300 transition">✓ Mark Applied</button>` : ''}
               ${isUnread ? `<button onclick="setInsightStatus(${ins.id}, 'read')" class="rounded-md bg-white/10 hover:bg-white/20 px-2.5 py-1 text-[10px] font-mono font-bold text-slate-200 transition">Got It</button>` : ''}
