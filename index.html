@@ -128,10 +128,6 @@
       </div>
 
       <div class="flex items-center gap-2 shrink-0">
-        <button onclick="openAIDrawer()" title="Ask N.C.D.P. — Your Quant Secretary &amp; Consultant" class="relative inline-flex items-center gap-1 rounded-md bg-gradient-to-r from-amber-400/20 to-sky-400/20 hover:from-amber-400/35 hover:to-sky-400/35 border border-amber-300/45 px-2 sm:px-2.5 py-0.5 text-[10.5px] sm:text-[11px] font-mono font-bold text-amber-200 transition shadow">
-          ✦ N.C.D.P.
-          <span id="ncdp-unread-badge" class="hidden ml-0.5 rounded-full bg-rose-500 text-white text-[9px] font-mono font-extrabold px-1.5 py-0 leading-tight animate-pulse">0</span>
-        </button>
         <select id="acct-select" onchange="switchAccount(this.value)" aria-label="Select Account" class="rounded-md bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 text-[10.5px] sm:text-[11px] font-mono font-bold px-2 py-0.5 focus:outline-none focus:border-amber-400 cursor-pointer">
           <option value="2631655" class="text-slate-900 bg-white">● XM Real · Live</option>
           <option value="79275442" class="text-slate-900 bg-white">◎ XM Demo · Lab</option>
@@ -561,13 +557,14 @@
     let ncdpBriefingShownThisVisit = false;
 
     function updateNcdpUnreadBadge() {
-      const b = document.getElementById('ncdp-unread-badge');
-      if (!b) return;
+      const grp = document.getElementById('ncdp-orb-badge-g');
+      const txt = document.getElementById('ncdp-orb-badge-txt');
+      if (!grp || !txt) return;
       if (adminAuth && adminAuth.token && ncdpUnreadCount > 0) {
-        b.textContent = String(ncdpUnreadCount);
-        b.classList.remove('hidden');
+        txt.textContent = String(ncdpUnreadCount);
+        grp.style.display = '';
       } else {
-        b.classList.add('hidden');
+        grp.style.display = 'none';
       }
     }
 
@@ -1755,6 +1752,8 @@
     const PAIR_SPARK_COOLDOWN = {};
     const SOLAR_POINTER = { active: false, x: 380, y: 220 };
     let globalOrbitAngle = 0;
+    let ncdpSatAngle = -0.55;
+    let ncdpSatHover = false;
 
     function nudgePairNode(idx) {
       const b = ORBIT_BODIES[idx];
@@ -1970,6 +1969,26 @@
                   }).join('')}
                 </g>
                 <g id="spark-layer" pointer-events="none"></g>
+
+                <!-- Orbiting N.C.D.P. AI Hero Satellite ("Ask Me" over "N.C.D.P.") -->
+                <path id="ncdp-sat-arc" d="M380,220 Q380,220 380,220" fill="none" stroke="#FBBF24" stroke-width="1.6" stroke-dasharray="5 4" opacity="0.65"/>
+                <g id="ncdp-sat-node"
+                   onclick="openAIDrawer()"
+                   onmouseenter="ncdpSatHover=true"
+                   onmouseleave="ncdpSatHover=false"
+                   style="cursor:pointer"
+                   transform="translate(650, 120)">
+                  <title>Click N.C.D.P. to open your Quant Secretary &amp; AI Consultant</title>
+                  <circle cx="0" cy="0" r="38" fill="#FBBF24" opacity="0.14"/>
+                  <rect x="-46" y="-23" width="92" height="46" rx="14" fill="rgba(10, 26, 52, 0.94)" stroke="#FBBF24" stroke-width="2.2"/>
+                  <rect x="-43" y="-20" width="86" height="40" rx="11" fill="none" stroke="#38BDF8" stroke-width="0.9" opacity="0.65"/>
+                  <text x="0" y="-5" text-anchor="middle" fill="#FDE047" font-family="JetBrains Mono, monospace" font-weight="800" font-size="9.5" letter-spacing="0.8">✦ ASK ME</text>
+                  <text x="0" y="12" text-anchor="middle" fill="#FFFFFF" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="13" letter-spacing="1.6">N.C.D.P.</text>
+                  <g id="ncdp-orb-badge-g" style="${(adminAuth && adminAuth.token && ncdpUnreadCount > 0) ? '' : 'display:none'}">
+                    <circle cx="42" cy="-20" r="10" fill="#F43F5E" stroke="#040E1C" stroke-width="2"/>
+                    <text id="ncdp-orb-badge-txt" x="42" y="-16.5" text-anchor="middle" fill="#FFFFFF" font-family="JetBrains Mono, monospace" font-weight="800" font-size="9">${ncdpUnreadCount}</text>
+                  </g>
+                </g>
               </svg>
             </div>
           </div>
@@ -2947,6 +2966,21 @@
             }
           }
           sparkLayer.innerHTML = sHtml;
+        }
+        // 5. Orbiting N.C.D.P. "Ask Me" Satellite (pauses smoothly on hover for easy clicking!)
+        const satNode = document.getElementById('ncdp-sat-node');
+        const satArc  = document.getElementById('ncdp-sat-arc');
+        if (satNode) {
+          if (!ncdpSatHover) ncdpSatAngle += 0.0038;
+          const sx = 380 + Math.cos(ncdpSatAngle) * 324;
+          const sy = 220 + Math.sin(ncdpSatAngle) * 188;
+          satNode.setAttribute('transform', `translate(${sx.toFixed(1)}, ${sy.toFixed(1)})`);
+          if (satArc) {
+            const cAng = ncdpSatAngle - 0.30;
+            const cx = 380 + Math.cos(cAng) * 175;
+            const cy = 220 + Math.sin(cAng) * 105;
+            satArc.setAttribute('d', `M380,220 Q${cx.toFixed(1)},${cy.toFixed(1)} ${sx.toFixed(1)},${sy.toFixed(1)}`);
+          }
         }
       }
       requestAnimationFrame(animateSunOrbits);
