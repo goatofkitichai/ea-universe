@@ -1272,8 +1272,8 @@ def api_events(
     return tracker.get_events(account, ea_id=ea_id, limit=limit)
 
 
-# ==================== NCDP AI HERO (GEMINI 2.5 FLASH + HARD USAGE CAPS) ====================
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
+# ==================== NCDP AI HERO (GEMINI 3.5 FLASH-LITE + HARD USAGE CAPS) ====================
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 AI_MAX_MONTHLY_CALLS = int(os.environ.get("EA_UNIVERSE_AI_MONTHLY_CAP", "500"))
 AI_MEMBER_DAILY_CAP = int(os.environ.get("EA_UNIVERSE_AI_MEMBER_DAILY_CAP", "5"))
 
