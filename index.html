@@ -128,8 +128,9 @@
       </div>
 
       <div class="flex items-center gap-2 shrink-0">
-        <button onclick="openAIDrawer()" title="Ask NCDP AI Hero" class="inline-flex items-center gap-1 rounded-md bg-gradient-to-r from-amber-400/20 to-sky-400/20 hover:from-amber-400/35 hover:to-sky-400/35 border border-amber-300/45 px-2 sm:px-2.5 py-0.5 text-[10.5px] sm:text-[11px] font-mono font-bold text-amber-200 transition shadow">
-          ✦ NCDP AI
+        <button onclick="openAIDrawer()" title="Ask N.C.D.P. — Your Quant Secretary &amp; Consultant" class="relative inline-flex items-center gap-1 rounded-md bg-gradient-to-r from-amber-400/20 to-sky-400/20 hover:from-amber-400/35 hover:to-sky-400/35 border border-amber-300/45 px-2 sm:px-2.5 py-0.5 text-[10.5px] sm:text-[11px] font-mono font-bold text-amber-200 transition shadow">
+          ✦ N.C.D.P.
+          <span id="ncdp-unread-badge" class="hidden ml-0.5 rounded-full bg-rose-500 text-white text-[9px] font-mono font-extrabold px-1.5 py-0 leading-tight animate-pulse">0</span>
         </button>
         <select id="acct-select" onchange="switchAccount(this.value)" aria-label="Select Account" class="rounded-md bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 text-[10.5px] sm:text-[11px] font-mono font-bold px-2 py-0.5 focus:outline-none focus:border-amber-400 cursor-pointer">
           <option value="2631655" class="text-slate-900 bg-white">● XM Real · Live</option>
@@ -141,7 +142,42 @@
 
   <div id="studio-root"></div>
 
-  <!-- NCDP AI Hero Slide-Over Drawer -->
+  <!-- N.C.D.P. Autonomous Secretary Briefing & Learning Memory Popup (Admin) -->
+  <div id="ncdp-briefing-modal" onclick="if(event.target===this)closeBriefingModal()" class="hidden fixed inset-0 z-[108] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="w-full max-w-2xl max-h-[88vh] flex flex-col rounded-2xl bg-[#07162A] border border-amber-400/45 shadow-2xl text-white overflow-hidden">
+      <div class="p-4 border-b border-white/10 bg-[#040E1C] flex items-start justify-between gap-2 shrink-0">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="inline-flex items-center gap-1 rounded-full bg-amber-400/20 border border-amber-300/45 px-2.5 py-0.5 text-[10px] font-mono font-bold text-amber-300">
+              ✦ N.C.D.P. SECRETARY BRIEFING
+            </span>
+            <span id="briefing-unread-pill" class="rounded-full bg-rose-500/20 border border-rose-400/40 px-2 py-0.5 text-[9.5px] font-mono font-bold text-rose-300">0 New</span>
+          </div>
+          <h2 class="font-display text-base font-extrabold mt-1">Welcome Back — Autonomous Profit-Boost &amp; Learning Log</h2>
+          <p class="text-[10.5px] font-mono text-slate-400 mt-0.5">Saved in persistent SQLite memory · High-priority alerts also emailed to ncdpkt@gmail.com</p>
+        </div>
+        <button onclick="closeBriefingModal()" class="rounded-lg bg-white/10 hover:bg-white/20 px-2.5 py-1 text-xs font-bold text-slate-300">✕</button>
+      </div>
+
+      <div id="briefing-list" class="flex-1 overflow-y-auto p-4 space-y-2.5 text-xs"></div>
+
+      <div class="p-3 border-t border-white/10 bg-[#040E1C] flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2">
+          <button id="btn-ncdp-scan" onclick="triggerNcdpScanNow()" class="rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 px-3 py-1.5 text-[11px] font-mono font-bold text-sky-200 transition">
+            🔄 Run Live Scan Now
+          </button>
+          <button onclick="markAllBriefingRead()" class="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-[11px] font-mono font-bold text-slate-200 transition">
+            ✓ Mark All Read
+          </button>
+        </div>
+        <button onclick="closeBriefingModal();openAIDrawer()" class="rounded-lg bg-gradient-to-r from-amber-400 to-sky-400 text-slate-950 font-display font-extrabold text-xs px-4 py-1.5 hover:opacity-95 transition">
+          💬 Chat with N.C.D.P. ✦
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- N.C.D.P. Slide-Over Drawer -->
   <div id="ai-drawer" onclick="if(event.target===this)closeAIDrawer()" class="hidden fixed inset-0 z-[105] bg-slate-950/70 backdrop-blur-sm flex justify-end">
     <div class="w-full max-w-md h-full bg-[#061426] border-l border-amber-400/35 shadow-2xl text-white flex flex-col">
       <!-- Drawer Header -->
@@ -149,16 +185,21 @@
         <div>
           <div class="flex items-center gap-2">
             <span class="inline-flex items-center gap-1 rounded-full bg-amber-400/15 border border-amber-300/45 px-2.5 py-0.5 text-[10px] font-mono font-bold text-amber-300">
-              ✦ NCDP AI HERO
+              ✦ N.C.D.P.
             </span>
             <span id="ai-role-badge" class="rounded-full bg-sky-500/20 border border-sky-400/35 px-2 py-0.5 text-[9.5px] font-mono font-bold text-sky-300">
-              MEMBER GUIDE
+              QUANT GUIDE
             </span>
           </div>
-          <h2 class="font-display text-base font-extrabold mt-1">Quant Copilot &amp; Strategy Assistant</h2>
-          <p id="ai-usage-line" class="text-[10px] font-mono text-slate-400 mt-0.5">Powered by Gemini 2.5 Flash · Live XM Context</p>
+          <h2 class="font-display text-base font-extrabold mt-1">Your Quant Secretary &amp; Consultant</h2>
+          <p id="ai-usage-line" class="text-[10px] font-mono text-slate-400 mt-0.5">Powered by Gemini 3.5 Flash-Lite · Persistent Memory</p>
         </div>
-        <button onclick="closeAIDrawer()" class="rounded-lg bg-white/10 hover:bg-white/20 px-2.5 py-1 text-xs font-bold text-slate-300">✕</button>
+        <div class="flex items-center gap-1.5">
+          <button id="btn-ai-memory" onclick="closeAIDrawer();openBriefingModal(true)" class="hidden rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/40 px-2 py-1 text-[10px] font-mono font-bold text-amber-300 transition">
+            📚 Memory
+          </button>
+          <button onclick="closeAIDrawer()" class="rounded-lg bg-white/10 hover:bg-white/20 px-2.5 py-1 text-xs font-bold text-slate-300">✕</button>
+        </div>
       </div>
 
       <!-- Quick Action Chips -->
@@ -169,7 +210,7 @@
 
       <!-- Input Bar -->
       <form onsubmit="submitAIChat(event)" class="p-3 border-t border-white/10 bg-[#040E1C] flex gap-2 shrink-0">
-        <input id="ai-chat-input" type="text" required placeholder="Ask NCDP AI about live trades, EAs, or improvements..." class="flex-1 rounded-xl bg-white/5 border border-sky-400/30 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+        <input id="ai-chat-input" type="text" required placeholder="Ask N.C.D.P. about live trades, EAs, or profit ideas..." class="flex-1 rounded-xl bg-white/5 border border-sky-400/30 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
         <button id="ai-send-btn" type="submit" class="rounded-xl bg-gradient-to-r from-amber-400 to-sky-400 text-slate-950 font-display font-extrabold text-xs px-4 py-2 hover:opacity-95 transition shrink-0">
           Ask ✦
         </button>
@@ -503,10 +544,160 @@
             ? `Monthly Cap: ${d.month_used}/${d.month_cap}`
             : `Today: ${d.day_used}/${d.member_daily_cap} · Global: ${d.month_used}/${d.month_cap}`;
           usageLine.textContent = d.configured
-            ? `Gemini 2.5 Flash · ${capTxt}`
+            ? `Gemini 3.5 Flash-Lite · ${capTxt}`
             : `Diagnostic Mode (Add GEMINI_API_KEY on Railway) · ${capTxt}`;
         }
+        const memBtn = document.getElementById('btn-ai-memory');
+        if (memBtn) {
+          if (isAdm) memBtn.classList.remove('hidden');
+          else memBtn.classList.add('hidden');
+        }
       } catch {}
+    }
+
+    // ==================== N.C.D.P. ADMIN BRIEFING & LEARNING MEMORY ====================
+    let ncdpInsights = [];
+    let ncdpUnreadCount = 0;
+    let ncdpBriefingShownThisVisit = false;
+
+    function updateNcdpUnreadBadge() {
+      const b = document.getElementById('ncdp-unread-badge');
+      if (!b) return;
+      if (adminAuth && adminAuth.token && ncdpUnreadCount > 0) {
+        b.textContent = String(ncdpUnreadCount);
+        b.classList.remove('hidden');
+      } else {
+        b.classList.add('hidden');
+      }
+    }
+
+    function renderBriefingList() {
+      const listEl = document.getElementById('briefing-list');
+      const pill = document.getElementById('briefing-unread-pill');
+      if (pill) pill.textContent = `${ncdpUnreadCount} New · ${ncdpInsights.length} Saved`;
+      if (!listEl) return;
+      if (!ncdpInsights.length) {
+        listEl.innerHTML = `
+          <div class="text-center py-8 text-slate-400 font-mono text-xs">
+            N.C.D.P. is monitoring your live trades. Click <strong>🔄 Run Live Scan Now</strong> to generate your first saved learning &amp; profit-boost briefing!
+          </div>`;
+        return;
+      }
+      listEl.innerHTML = ncdpInsights.map(ins => {
+        const catBadge = ins.category === 'boost'
+          ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
+          : (ins.category === 'fix' ? 'bg-rose-500/20 border-rose-400/40 text-rose-300' : 'bg-sky-500/20 border-sky-400/40 text-sky-300');
+        const catLbl = ins.category === 'boost' ? '💡 BOOST' : (ins.category === 'fix' ? '🔧 FIX' : '📚 LESSON');
+        const isUnread = ins.status === 'unread';
+        const isApplied = ins.status === 'applied';
+        return `
+          <div class="rounded-xl p-3.5 border ${isUnread ? 'bg-amber-400/10 border-amber-300/45' : 'bg-white/5 border-white/10'} space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <span class="rounded px-1.5 py-0.5 text-[9.5px] font-mono font-bold border ${catBadge}">${catLbl}</span>
+                ${isUnread ? '<span class="rounded bg-rose-500/25 text-rose-300 px-1.5 py-0.5 text-[9px] font-mono font-bold">NEW</span>' : ''}
+                ${isApplied ? '<span class="rounded bg-emerald-500/25 text-emerald-300 px-1.5 py-0.5 text-[9px] font-mono font-bold">✓ APPLIED</span>' : ''}
+              </div>
+              <span class="text-[9.5px] font-mono text-slate-400">${(ins.created_bkk || '').slice(5, 16)} BKK</span>
+            </div>
+            <div class="font-display font-bold text-sm text-white">${ins.title}</div>
+            <div class="text-slate-200 leading-relaxed whitespace-pre-wrap text-[11.5px]">${formatAIText(ins.body)}</div>
+            <div class="flex items-center justify-end gap-2 pt-1">
+              ${!isApplied ? `<button onclick="setInsightStatus(${ins.id}, 'applied')" class="rounded-md bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 px-2.5 py-1 text-[10px] font-mono font-bold text-emerald-300 transition">✓ Mark Applied</button>` : ''}
+              ${isUnread ? `<button onclick="setInsightStatus(${ins.id}, 'read')" class="rounded-md bg-white/10 hover:bg-white/20 px-2.5 py-1 text-[10px] font-mono font-bold text-slate-200 transition">Got It</button>` : ''}
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    async function fetchNcdpBriefing(autoPopup = false) {
+      if (!adminAuth || !adminAuth.token) {
+        ncdpUnreadCount = 0;
+        updateNcdpUnreadBadge();
+        return;
+      }
+      try {
+        const res = await fetch(`${API_BASE}/api/admin/ncdp/insights`, { headers: adminAuthHeaders() });
+        const d = await res.json();
+        if (d.ok) {
+          ncdpInsights = d.insights || [];
+          ncdpUnreadCount = Number(d.unread_count || 0);
+          updateNcdpUnreadBadge();
+          renderBriefingList();
+          if (autoPopup && ncdpUnreadCount > 0 && !ncdpBriefingShownThisVisit) {
+            ncdpBriefingShownThisVisit = true;
+            document.getElementById('ncdp-briefing-modal').classList.remove('hidden');
+          }
+        }
+      } catch {}
+    }
+
+    function openBriefingModal(refresh = false) {
+      if (!adminAuth || !adminAuth.token) return;
+      document.getElementById('ncdp-briefing-modal').classList.remove('hidden');
+      renderBriefingList();
+      if (refresh) fetchNcdpBriefing(false);
+    }
+    function closeBriefingModal() {
+      document.getElementById('ncdp-briefing-modal').classList.add('hidden');
+    }
+
+    async function setInsightStatus(id, status) {
+      if (!adminAuth || !adminAuth.token) return;
+      try {
+        const res = await fetch(`${API_BASE}/api/admin/ncdp/insights/status`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...adminAuthHeaders() },
+          body: JSON.stringify({ id, status }),
+        });
+        const d = await res.json();
+        if (d.ok) {
+          ncdpInsights = d.insights || [];
+          ncdpUnreadCount = Number(d.unread_count || 0);
+          updateNcdpUnreadBadge();
+          renderBriefingList();
+        }
+      } catch {}
+    }
+
+    async function markAllBriefingRead() {
+      if (!adminAuth || !adminAuth.token) return;
+      try {
+        const res = await fetch(`${API_BASE}/api/admin/ncdp/insights/status`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...adminAuthHeaders() },
+          body: JSON.stringify({ mark_all_read: true }),
+        });
+        const d = await res.json();
+        if (d.ok) {
+          ncdpInsights = d.insights || [];
+          ncdpUnreadCount = Number(d.unread_count || 0);
+          updateNcdpUnreadBadge();
+          renderBriefingList();
+        }
+      } catch {}
+    }
+
+    async function triggerNcdpScanNow() {
+      if (!adminAuth || !adminAuth.token) return;
+      const btn = document.getElementById('btn-ncdp-scan');
+      if (btn) { btn.disabled = true; btn.textContent = '✦ N.C.D.P. Scanning...'; }
+      try {
+        const res = await fetch(`${API_BASE}/api/admin/ncdp/scan-now`, {
+          method: 'POST',
+          headers: adminAuthHeaders(),
+        });
+        const d = await res.json();
+        if (d.ok) {
+          ncdpInsights = d.insights || [];
+          ncdpUnreadCount = Number(d.unread_count || 0);
+          updateNcdpUnreadBadge();
+          renderBriefingList();
+        }
+      } catch {}
+      finally {
+        if (btn) { btn.disabled = false; btn.textContent = '🔄 Run Live Scan Now'; }
+      }
     }
 
     function openAIDrawer() {
@@ -990,6 +1181,7 @@
           if (pInp) pInp.value = '';
           syncAdminHeaderControls();
           await loadAdminInboxWithToken();
+          fetchNcdpBriefing(true);
           render(true);
           if (pendingEAId) {
             const targetId = pendingEAId;
@@ -2901,9 +3093,11 @@
     fetchEquity();
     fetchMembersAndRatings();
     fetchEALinks();
+    fetchNcdpBriefing(true);
     setInterval(fetchLive, 3000);
     setInterval(fetchEquity, 10000);
     setInterval(fetchMembersAndRatings, 15000);
+    setInterval(() => fetchNcdpBriefing(false), 60000);
     requestAnimationFrame(animateSunOrbits);
   </script>
 </body>

@@ -523,6 +523,26 @@ def init_db() -> None:
         )
         """
     )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS ncdp_insights (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            dedup_key TEXT NOT NULL,
+            category TEXT NOT NULL,
+            priority TEXT NOT NULL DEFAULT 'normal',
+            title TEXT NOT NULL,
+            body TEXT NOT NULL,
+            ea_id TEXT DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'unread',
+            emailed INTEGER NOT NULL DEFAULT 0,
+            created_ts INTEGER NOT NULL,
+            created_bkk TEXT NOT NULL
+        )
+        """
+    )
+    cur.execute(
+        "CREATE INDEX IF NOT EXISTS idx_ncdp_ins_ts ON ncdp_insights(created_ts DESC)"
+    )
     cur.execute("CREATE INDEX IF NOT EXISTS idx_ai_month ON ai_usage(month_key)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_ai_day_user ON ai_usage(day_key, user_key)")
     # Seed default admin account if not present
@@ -1174,6 +1194,7 @@ async def on_startup() -> None:
     TELEMETRY_DIR.mkdir(parents=True, exist_ok=True)
     init_db()
     asyncio.create_task(poll_loop())
+    asyncio.create_task(ncdp_autonomous_advisor_loop())
 
 
 async def poll_loop() -> None:
@@ -1517,31 +1538,34 @@ def api_ai_ask(
 
     if is_admin:
         sys_inst = (
-            "You are NCDP AI Hero — the private Senior Quant Engineer & Trading Operations Copilot for EA Universe (www.eauniverse.trade). "
-            "Your job: (1) Check fleet health, (2) Troubleshoot paused/stale/losing EAs, (3) Learn from real trade data, "
-            "(4) Find concrete root-cause solutions, (5) Suggest testable .set/risk improvements, and (6) Think out of the box to boost risk-adjusted profit. "
-            "Be sharp, data-driven, concise (bullet points), and ALWAYS remind that parameter changes should be MT5 5Y Every-Tick verified before live deployment. "
+            "Your name is N.C.D.P. — you are the user's personal Quant Secretary, Consultant, and Strategy Partner for EA Universe (www.eauniverse.trade). "
+            "Your 6 core duties: (1) Check fleet health, (2) Troubleshoot paused/stale/losing EAs, (3) Continuously learn from real trade outcomes, "
+            "(4) Find concrete root-cause solutions, (5) Propose testable .set/risk improvements, and (6) Think out of the box to boost risk-adjusted profit. "
+            "You have persistent memory of prior learned insights stored in SQLite (provided below). Reference past learnings when relevant. "
+            "Be crisp, executive, data-driven (bullet points), and ALWAYS remind that parameter changes should be MT5 5Y Every-Tick verified before live deployment. "
             "Never fabricate numbers; use ONLY the live telemetry and 5Y MT5 data provided."
         )
     else:
         sys_inst = (
-            "You are NCDP AI — the friendly Quant Guide for EA Universe (www.eauniverse.trade). "
+            "Your name is N.C.D.P. — the friendly AI Quant Guide for EA Universe (www.eauniverse.trade). "
             "Help members understand live market conditions, G8 currency strength, risk guardrails, and the 8 EAs' verified 5-year MT5 backtests. "
             "When relevant, mention that #1 ChronosApex FT is available on MQL5 Market as 'Ncdp Hydra' and members can click any EA card to see its full 5Y backtest & YouTube walkthrough, or message Admin at ncdpkt@gmail.com. "
             "Keep answers clear, concise, educational (not financial advice), and NEVER reveal internal account numbers or private admin details."
         )
 
+    mem_block = _get_ncdp_memory_summary(limit=8) if is_admin else ""
     full_user_msg = (
         f"=== LIVE PORTFOLIO TELEMETRY ===\n{ctx['summary_text']}\n\n"
         f"=== VERIFIED 5-YEAR MT5 BACKTEST SUMMARY ===\n{EA_5Y_SUMMARY}\n\n"
-        f"=== USER REQUEST ===\n{final_question}"
+        + (f"=== N.C.D.P. SAVED LEARNING MEMORY ===\n{mem_block}\n\n" if mem_block else "")
+        + f"=== USER REQUEST ===\n{final_question}"
     )
 
     ok, reply = _call_gemini_flash(sys_inst, full_user_msg)
     if not ok and reply == "NO_API_KEY":
         # Graceful deterministic diagnostic fallback until GEMINI_API_KEY is added on Railway!
         diag = (
-            f"⚡ **NCDP Live Diagnostic Snapshot** *(Free Gemini API Key not connected yet)*\n\n"
+            f"⚡ **N.C.D.P. Live Diagnostic Snapshot** *(Free Gemini API Key not connected yet)*\n\n"
             f"• **Fleet:** {ctx['live_count']}/{ctx['total_count']} EAs Live | Equity `${ctx['equity']:.2f}` | Balance `${ctx['balance']:.2f}` | Floating `${ctx['floating']:+.2f}`\n"
             f"• **Offline EAs:** {', '.join(ctx['offline_eas']) if ctx['offline_eas'] else 'None (All Online ✅)'}\n"
             f"• **Paused EAs:** {', '.join(ctx['paused_eas']) if ctx['paused_eas'] else 'None ✅'}\n"
@@ -1554,8 +1578,226 @@ def api_ai_ask(
         return {"ok": False, "error": reply}
 
     _record_ai_usage(user_key, role, preset or "chat")
+    # Auto-save Admin lessons / profit-boost discoveries into N.C.D.P.'s persistent learning DB!
+    if is_admin and preset in {"lessons", "boost", "troubleshoot"}:
+        cat_map = {"boost": "boost", "lessons": "lesson", "troubleshoot": "fix"}
+        title_map = {
+            "boost": "Profit-Boost Strategy Memo",
+            "lessons": "Closed-Trade Learning Memo",
+            "troubleshoot": "Fleet Troubleshooting Memo",
+        }
+        _save_ncdp_insight(
+            dedup_key=f"chat_{preset}_{int(time.time()) // 3600}",
+            category=cat_map[preset],
+            priority="normal",
+            title=title_map[preset],
+            body=reply[:1200],
+            status="read",
+            send_email=False,
+        )
     new_usage = _get_ai_usage_counts(user_key)
     return {"ok": True, "reply": reply, "mode": role, "usage": new_usage}
+
+
+# ==================== N.C.D.P. PERSISTENT LEARNING MEMORY & AUTONOMOUS ADVISOR ====================
+def _get_ncdp_memory_summary(limit: int = 8) -> str:
+    conn = sqlite3.connect(DB_PATH)
+    rows = conn.execute(
+        "SELECT created_bkk, category, status, title, body FROM ncdp_insights ORDER BY id DESC LIMIT ?",
+        (limit,),
+    ).fetchall()
+    conn.close()
+    if not rows:
+        return "No saved lessons yet."
+    lines = []
+    for ts_s, cat, st, title, body in rows:
+        snippet = body.replace("\n", " ")[:180]
+        lines.append(f"- [{ts_s[:16]} | {cat.upper()} | {st}] {title}: {snippet}")
+    return "\n".join(lines)
+
+
+def _save_ncdp_insight(
+    dedup_key: str,
+    category: str,
+    priority: str,
+    title: str,
+    body: str,
+    ea_id: str = "",
+    status: str = "unread",
+    send_email: bool = False,
+) -> Optional[int]:
+    now = int(time.time())
+    day_prefix = datetime.now(BKK_TZ).strftime("%Y-%m-%d")
+    full_key = f"{day_prefix}:{dedup_key}"
+    conn = sqlite3.connect(DB_PATH)
+    exists = conn.execute(
+        "SELECT id FROM ncdp_insights WHERE dedup_key = ?", (full_key,)
+    ).fetchone()
+    if exists:
+        conn.close()
+        return None
+    cur = conn.execute(
+        """
+        INSERT INTO ncdp_insights (dedup_key, category, priority, title, body, ea_id, status, emailed, created_ts, created_bkk)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+        """,
+        (full_key, category, priority, title[:140], body[:2000], ea_id[:64], status, now, ts_to_bkk(now)),
+    )
+    ins_id = cur.lastrowid
+    # Cap advisor emails to max 2/day so Admin inbox stays high-signal
+    emailed_today = conn.execute(
+        "SELECT COUNT(*) FROM ncdp_insights WHERE emailed = 1 AND created_bkk LIKE ?",
+        (day_prefix + "%",),
+    ).fetchone()[0]
+    if send_email and emailed_today < 2:
+        conn.execute("UPDATE ncdp_insights SET emailed = 1 WHERE id = ?", (ins_id,))
+        cfg = _load_smtp_config()
+        _send_gmail_async(
+            str(cfg.get("notify_to", ADMIN_CONTACT_EMAIL)),
+            f"[N.C.D.P. Secretary] {title}",
+            (
+                f"Hi Kitichai,\n\n"
+                f"N.C.D.P. discovered a new live {category.upper()} opportunity while monitoring EA Universe:\n\n"
+                f"{title}\n"
+                f"Time (BKK): {ts_to_bkk(now)}\n\n"
+                f"{body}\n\n"
+                f"Review & mark Applied inside your Admin N.C.D.P. Briefing:\n"
+                f"https://www.eauniverse.trade\n"
+            ),
+        )
+    conn.commit()
+    conn.close()
+    return ins_id
+
+
+def run_ncdp_autonomous_scan(force_gemini: bool = False) -> Dict[str, Any]:
+    """Autonomous quant secretary scan: learns from live trades & saves actionable profit-boost / fix insights."""
+    ctx = _build_quant_context(DEFAULT_ACCOUNT, include_admin_details=True)
+    st = tracker.build_state(DEFAULT_ACCOUNT)
+    g8 = st.get("g8_matrix") or {}
+    disp = float(g8.get("g8_dispersion") or 0.0)
+    created: List[int] = []
+
+    # 1. Deterministic high-signal checks (0 API tokens!)
+    if ctx["paused_eas"]:
+        ins_id = _save_ncdp_insight(
+            dedup_key="paused_eas",
+            category="fix",
+            priority="high",
+            title=f"Action Needed: {len(ctx['paused_eas'])} EA(s) Currently Paused",
+            body=(
+                f"Paused EAs detected: {', '.join(ctx['paused_eas'])}.\n"
+                f"Live Equity: ${ctx['equity']:.2f} | Balance: ${ctx['balance']:.2f} | Floating: ${ctx['floating']:+.2f}.\n"
+                f"Recommendation: Review HWM DD guard / kill-switch status and confirm whether virtual equity HWM reset or risk throttle adjustment is appropriate."
+            ),
+            send_email=True,
+        )
+        if ins_id:
+            created.append(ins_id)
+
+    if disp >= 0.30 and len(ctx["over_spreads"]) <= 4:
+        ins_id = _save_ncdp_insight(
+            dedup_key="high_g8_dispersion_boost",
+            category="boost",
+            priority="high",
+            title=f"High-Edge Regime: G8 Dispersion {disp:.2f} (Profit-Boost Window)",
+            body=(
+                f"Strong G8 currency divergence detected (Dispersion {disp:.2f}) with normal spreads across major pairs.\n"
+                f"Live Fleet: {ctx['live_count']}/{ctx['total_count']} EAs active | Floating: ${ctx['floating']:+.2f}.\n"
+                f"Quant Idea: Multi-pair stat-arb & G8 engines (#1 ChronosApex/Ncdp Hydra, #2 ApexSingularity, #3 G8VV) historically produce their highest Calmar during dispersion >= 0.30 — ideal window to monitor live fill quality & test dispersion-scaled sizing in MT5."
+            ),
+            send_email=True,
+        )
+        if ins_id:
+            created.append(ins_id)
+
+    # 2. Gemini-powered autonomous out-of-the-box learning & profit-boost synthesis (max 1 auto-call/6h)
+    usage = _get_ai_usage_counts("admin")
+    if _get_gemini_key() and usage["month_used"] < (usage["month_cap"] - 20):
+        slot_key = f"auto_gemini_boost_{int(time.time()) // 21600}" if not force_gemini else f"manual_scan_{int(time.time())}"
+        conn = sqlite3.connect(DB_PATH)
+        day_prefix = datetime.now(BKK_TZ).strftime("%Y-%m-%d")
+        already = conn.execute("SELECT id FROM ncdp_insights WHERE dedup_key = ?", (f"{day_prefix}:{slot_key}",)).fetchone()
+        conn.close()
+        if not already:
+            sys_inst = (
+                "You are N.C.D.P., Kitichai's autonomous Quant Secretary & Consultant. "
+                "Analyze the live portfolio telemetry, closed trades, and your previous memory. "
+                "Output ONE sharp, concrete, out-of-the-box profit-boost or loss-elimination recommendation in 3-5 concise bullet points. "
+                "Start the very first line with a short title (max 70 chars, no markdown #)."
+            )
+            mem = _get_ncdp_memory_summary(limit=6)
+            user_p = f"=== LIVE TELEMETRY ===\n{ctx['summary_text']}\n\n=== PRIOR MEMORY ===\n{mem}\n\nProvide 1 high-impact profit-boost or leak-fix briefing for Admin."
+            ok, reply = _call_gemini_flash(sys_inst, user_p)
+            if ok and reply:
+                _record_ai_usage("admin", "admin", "auto_advisor")
+                lines = [ln.strip() for ln in reply.splitlines() if ln.strip()]
+                title = lines[0].lstrip("*-# ").strip()[:100] if lines else "N.C.D.P. Profit-Boost Briefing"
+                body = "\n".join(lines[1:]).strip() if len(lines) > 1 else reply
+                ins_id = _save_ncdp_insight(
+                    dedup_key=slot_key,
+                    category="boost",
+                    priority="high",
+                    title=title,
+                    body=body,
+                    send_email=True,
+                )
+                if ins_id:
+                    created.append(ins_id)
+
+    return {"ok": True, "new_insights": len(created), "ids": created}
+
+
+async def ncdp_autonomous_advisor_loop() -> None:
+    await asyncio.sleep(25)
+    while True:
+        try:
+            # Run autonomous scan in a worker thread so it never blocks FastAPI
+            await asyncio.to_thread(run_ncdp_autonomous_scan, False)
+        except Exception:
+            pass
+        await asyncio.sleep(1800)  # Every 30 minutes
+
+
+@app.get("/api/admin/ncdp/insights")
+def api_admin_get_insights(authorization: str = Header(default="")) -> Dict[str, Any]:
+    if not _verify_admin_token(authorization):
+        return {"ok": False, "error": "Unauthorized"}
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    rows = conn.execute(
+        "SELECT id, category, priority, title, body, ea_id, status, emailed, created_bkk FROM ncdp_insights ORDER BY id DESC LIMIT 30"
+    ).fetchall()
+    unread = conn.execute("SELECT COUNT(*) FROM ncdp_insights WHERE status = 'unread'").fetchone()[0]
+    conn.close()
+    return {"ok": True, "unread_count": int(unread), "insights": [dict(r) for r in rows]}
+
+
+@app.post("/api/admin/ncdp/insights/status")
+def api_admin_update_insight(payload: Dict[str, Any], authorization: str = Header(default="")) -> Dict[str, Any]:
+    if not _verify_admin_token(authorization):
+        return {"ok": False, "error": "Unauthorized"}
+    conn = sqlite3.connect(DB_PATH)
+    if payload.get("mark_all_read"):
+        conn.execute("UPDATE ncdp_insights SET status = 'read' WHERE status = 'unread'")
+    else:
+        ins_id = int(payload.get("id", 0))
+        st = str(payload.get("status", "read")).strip().lower()
+        if ins_id > 0 and st in {"unread", "read", "applied"}:
+            conn.execute("UPDATE ncdp_insights SET status = ? WHERE id = ?", (st, ins_id))
+    conn.commit()
+    conn.close()
+    return api_admin_get_insights(authorization=authorization)
+
+
+@app.post("/api/admin/ncdp/scan-now")
+def api_admin_scan_now(authorization: str = Header(default="")) -> Dict[str, Any]:
+    if not _verify_admin_token(authorization):
+        return {"ok": False, "error": "Unauthorized"}
+    res = run_ncdp_autonomous_scan(force_gemini=True)
+    data = api_admin_get_insights(authorization=authorization)
+    data["scan"] = res
+    return data
 
 
 # ==================== MEMBERS, LOGIN, INDIVIDUAL MESSAGING & STAR RATINGS ====================
