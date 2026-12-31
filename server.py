@@ -1420,6 +1420,10 @@ def _build_quant_context(account: int, include_admin_details: bool) -> Dict[str,
         pair_txt = ", ".join(f"{k}({v['trades']}t, ${v['pl']:+.2f})" for k, v in sorted(by_pair.items(), key=lambda x: x[1]["pl"]))
         hr_txt = ", ".join(f"{k}: ${v:+.2f}" for k, v in sorted(by_hour.items(), key=lambda x: x[1])[:6])
         summary_text += f"\nClosed EA Trades by Pair: {pair_txt}\nWorst BKK Hours: {hr_txt}"
+        audit = _run_website_integrity_audit(account)
+        summary_text += f"\nWebsite Integrity Audit: {audit['passed']}/{audit['total']} checks PASSED"
+        if audit["issues"]:
+            summary_text += "\nAUDIT ISSUES: " + " | ".join(audit["issues"])
 
     return {
         "summary_text": summary_text,
@@ -1670,13 +1674,159 @@ def _save_ncdp_insight(
     return ins_id
 
 
+def _is_forex_market_open_bkk() -> bool:
+    now_bkk = datetime.now(BKK_TZ)
+    wd = now_bkk.weekday()  # Mon=0 .. Sat=5, Sun=6
+    hr = now_bkk.hour
+    if wd == 5 and hr >= 4:
+        return False
+    if wd == 6:
+        return False
+    if wd == 0 and hr < 4:
+        return False
+    return True
+
+
+def _run_website_integrity_audit(account: int = DEFAULT_ACCOUNT) -> Dict[str, Any]:
+    """Audit math reconciliation, EA online/offline status, telemetry freshness, and website assets."""
+    st = tracker.build_state(account)
+    acc = st.get("account", {}) or {}
+    summ = st.get("summary", {}) or {}
+    eas = st.get("eas", []) or []
+    opens = st.get("open_orders", []) or []
+    closed = st.get("closed_orders", []) or []
+    radar = st.get("scanning_radar", []) or []
+    g8 = st.get("g8_matrix", {}) or {}
+
+    checks: List[Dict[str, Any]] = []
+    issues: List[str] = []
+
+    def add_check(name: str, ok: bool, detail: str) -> None:
+        checks.append({"name": name, "ok": ok, "detail": detail})
+        if not ok:
+            issues.append(f"{name}: {detail}")
+
+    # 1. Equity == Balance + Floating P/L reconciliation
+    bal = float(acc.get("balance", 0.0) or 0.0)
+    eq = float(acc.get("equity", 0.0) or 0.0)
+    fl = float(acc.get("profit", 0.0) or 0.0)
+    eq_diff = abs(eq - (bal + fl))
+    add_check(
+        "Equity = Balance + Floating",
+        eq_diff <= 0.25,
+        f"Eq ${eq:.2f} vs Bal ${bal:.2f} + Fl ${fl:+.2f} (diff ${eq_diff:.2f})",
+    )
+
+    # 2. Sum(open_orders.net_profit) == account.profit
+    sum_open_pl = sum(float(o.get("net_profit", 0.0) or 0.0) for o in opens)
+    fl_diff = abs(sum_open_pl - fl)
+    add_check(
+        "Open Orders Sum = Floating P/L",
+        fl_diff <= 0.35,
+        f"Orders sum ${sum_open_pl:+.2f} vs Account Fl ${fl:+.2f} (diff ${fl_diff:.2f})",
+    )
+
+    # 3. Open count consistency (summary vs open_orders list)
+    sum_cnt = int(summ.get("open_count", 0) or 0)
+    add_check(
+        "Open Trade Count Match",
+        sum_cnt == len(opens),
+        f"Summary={sum_cnt} vs OpenList={len(opens)}",
+    )
+
+    # 4. Today realized P/L reconciliation
+    today_prefix = datetime.now(BKK_TZ).strftime("%Y-%m-%d")
+    today_closed_sum = sum(
+        float(c.get("net_profit", 0.0) or 0.0)
+        for c in closed
+        if str(c.get("close_time_bkk", "")).replace(".", "-").startswith(today_prefix)
+    )
+    rep_today = float(summ.get("today_realized_pl", 0.0) or 0.0)
+    td_diff = abs(today_closed_sum - rep_today)
+    add_check(
+        "Today Realized P/L Match",
+        td_diff <= 0.25,
+        f"ClosedSum ${today_closed_sum:+.2f} vs Summary ${rep_today:+.2f}",
+    )
+
+    # 5. Telemetry feed freshness (only flag when Forex market is open)
+    mkt_open = _is_forex_market_open_bkk()
+    port_file = TELEMETRY_DIR / f"portfolio_{account}.json"
+    age_sec = int(time.time() - port_file.stat().st_mtime) if port_file.exists() else 999999
+    feed_ok = (not mkt_open) or (age_sec <= 180)
+    add_check(
+        "Cloud Telemetry Freshness",
+        feed_ok,
+        f"Age {age_sec}s ({'Market Open' if mkt_open else 'Market Closed'})",
+    )
+
+    # 6. All 8 EAs online status check (when market is open)
+    offline_eas = [e["short_name"] for e in eas if not e.get("is_live")]
+    ea_online_ok = (not mkt_open) or (len(offline_eas) == 0)
+    add_check(
+        "8/8 EAs Online Status",
+        ea_online_ok,
+        f"{len(eas) - len(offline_eas)}/{len(eas)} Online" + (f" (Offline: {', '.join(offline_eas)})" if offline_eas else ""),
+    )
+
+    # 7. G8 Matrix & 14-Pair Radar completeness
+    g8_synced = int(g8.get("synced_pairs", 0) or 0)
+    add_check(
+        "14-Pair Radar & G8 Sync",
+        len(radar) >= 14 and g8_synced >= 14,
+        f"Radar={len(radar)}/14, G8 Synced={g8_synced}/14",
+    )
+
+    # 8. Backtest files integrity (all 8 EAs' 5Y PNG & HTM present)
+    req_bt = [
+        "chronos_5y_et.png", "singularity_5y.png", "g8vv_5y.png", "omega_5y.png",
+        "apextrend_5y.png", "kinetic_5y.png", "pulsesniper_5y.png", "hv_uj_5y.png",
+    ]
+    missing_bt = [fn for fn in req_bt if not (BACKTESTS_DIR / fn).exists()]
+    add_check(
+        "MT5 Backtest Assets",
+        len(missing_bt) == 0,
+        "All 8 EA charts present" if not missing_bt else f"Missing: {', '.join(missing_bt)}",
+    )
+
+    passed = sum(1 for c in checks if c["ok"])
+    return {
+        "ok": True,
+        "account": account,
+        "market_open": mkt_open,
+        "checked_bkk": ts_to_bkk(int(time.time())),
+        "passed": passed,
+        "total": len(checks),
+        "all_healthy": len(issues) == 0,
+        "issues": issues,
+        "checks": checks,
+    }
+
+
 def run_ncdp_autonomous_scan(force_gemini: bool = False) -> Dict[str, Any]:
-    """Autonomous quant secretary scan: learns from live trades & saves actionable profit-boost / fix insights."""
+    """Autonomous quant secretary scan: audits website math/online status, learns from trades & saves insights."""
     ctx = _build_quant_context(DEFAULT_ACCOUNT, include_admin_details=True)
+    audit = _run_website_integrity_audit(DEFAULT_ACCOUNT)
     st = tracker.build_state(DEFAULT_ACCOUNT)
     g8 = st.get("g8_matrix") or {}
     disp = float(g8.get("g8_dispersion") or 0.0)
     created: List[int] = []
+
+    # 0. Website Math & Online/Offline Integrity Audit (0 API tokens!)
+    if audit["issues"]:
+        ins_id = _save_ncdp_insight(
+            dedup_key="website_audit_mismatch",
+            category="fix",
+            priority="high",
+            title=f"Website Audit Alert: {len(audit['issues'])} Mismatch / Offline Issue(s)",
+            body=(
+                f"N.C.D.P. automated audit ({audit['passed']}/{audit['total']} passed @ {audit['checked_bkk']} BKK) found:\n"
+                + "\n".join(f"• {iss}" for iss in audit["issues"])
+            ),
+            send_email=True,
+        )
+        if ins_id:
+            created.append(ins_id)
 
     # 1. Deterministic high-signal checks (0 API tokens!)
     if ctx["paused_eas"]:
@@ -1788,6 +1938,16 @@ def api_admin_update_insight(payload: Dict[str, Any], authorization: str = Heade
     conn.commit()
     conn.close()
     return api_admin_get_insights(authorization=authorization)
+
+
+@app.get("/api/admin/ncdp/audit")
+def api_admin_ncdp_audit(
+    account: int = Query(default=DEFAULT_ACCOUNT),
+    authorization: str = Header(default=""),
+) -> Dict[str, Any]:
+    if not _verify_admin_token(authorization):
+        return {"ok": False, "error": "Unauthorized"}
+    return _run_website_integrity_audit(account)
 
 
 @app.post("/api/admin/ncdp/scan-now")
