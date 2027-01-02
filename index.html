@@ -426,6 +426,7 @@
     let mode = 'midnight';
     let currentAccount = 2631655;
     let eqRange = '2027';
+    let eqScale = '1w';
     let centerTab = 'eas'; // 'eas' | 'open' | 'closed'
     let btTab = '5y'; // '5y' | '2xsp' | 'oos2y'
     let activeEAId = null; // null = One-Page Solar Deck | string = EA Detail & Backtest Page
@@ -2183,9 +2184,11 @@
                   <span class="inline-flex items-center gap-1 text-sky-300 font-bold"><span class="inline-block w-2 h-0.5 border-t border-dashed border-sky-400"></span>Bal ${fmtUSD(acc.balance)}</span>
                 </div>
               </div>
-              <div class="inline-flex rounded-md bg-white/10 p-0.5 text-[10px] font-bold shrink-0">
-                <button onclick="eqRange='2027';fetchEquity()" class="px-2 py-0.5 rounded ${eqRange==='2027' ? 'bg-sky-500 text-white' : 'text-slate-300'}">2027+</button>
-                <button onclick="eqRange='all';fetchEquity()" class="px-2 py-0.5 rounded ${eqRange==='all' ? 'bg-sky-500 text-white' : 'text-slate-300'}">ALL</button>
+              <div class="inline-flex items-center rounded-md bg-white/10 p-0.5 text-[9.5px] font-mono font-bold shrink-0 gap-0.5">
+                <button onclick="eqScale='1w';eqRange='2027';fetchEquity()" class="px-1.5 py-0.5 rounded transition ${eqScale==='1w' ? 'bg-sky-500 text-white' : 'text-slate-300 hover:text-white'}">1W</button>
+                <button onclick="eqScale='2w';eqRange='2027';fetchEquity()" class="px-1.5 py-0.5 rounded transition ${eqScale==='2w' ? 'bg-sky-500 text-white' : 'text-slate-300 hover:text-white'}">2W</button>
+                <button onclick="eqScale='1m';eqRange='2027';fetchEquity()" class="px-1.5 py-0.5 rounded transition ${eqScale==='1m' ? 'bg-sky-500 text-white' : 'text-slate-300 hover:text-white'}">1M</button>
+                <button onclick="eqScale='all';eqRange='all';fetchEquity()" class="px-1.5 py-0.5 rounded transition ${eqScale==='all' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'}">ALL</button>
               </div>
             </div>
             ${renderEquityChartSvg(acc.equity, acc.balance, isDark)}
@@ -2844,7 +2847,7 @@
       </div>`;
     }
 
-    // ==================== EQUITY & BALANCE CURVE WITH 5-DAY CENTERED WINDOW (2 PREV | TODAY | 2 AHEAD) ====================
+    // ==================== EQUITY & BALANCE CURVE WITH SELECTABLE 1W (4 PREV | TODAY | 1 NEXT), 2W, 1M, ALL ====================
     function renderEquityChartSvg(liveEq, liveBal, isDark) {
       const pts = (liveEquity && liveEquity.points && liveEquity.points.length >= 1) ? liveEquity.points : null;
       const axisStroke = 'rgba(148, 163, 184, 0.22)';
@@ -2855,12 +2858,12 @@
       let linePath = '';
       let balPath = '';
       let areaPath = '';
-      let endX = W / 2, endY = padT + 10;
-      let balEndX = W / 2, balEndY = padT + 30;
+      let endX = W * 0.75, endY = padT + 10;
+      let balEndX = W * 0.75, balEndY = padT + 30;
       let yMaxLbl = fmtUSD(liveEq), yMidLbl = fmtUSD(liveEq / 2), yMinLbl = '$0';
       let xLabels = [];
-      let isCentered5Day = (eqRange === '2027');
-      let todayCenterX = W * 0.5;
+      let isWindowScale = (eqScale === '1w' || eqScale === '2w' || eqScale === '1m');
+      let todayBandX = 0, todayBandW = 0, todayCenterX = 0;
 
       // Helper to format MM/DD in BKK (UTC+7)
       const fmtBkkMD = (utcSec) => {
@@ -2870,20 +2873,35 @@
         return `${mm}/${dd}`;
       };
 
-      if (isCentered5Day) {
+      if (isWindowScale) {
         const nowSec = Math.floor(Date.now() / 1000);
         const bkkDayIdx = Math.floor((nowSec + 7 * 3600) / 86400);
         const todayStartUtc = bkkDayIdx * 86400 - 7 * 3600;
-        const winStart = todayStartUtc - 2 * 86400; // 2 previous days
-        const winEnd   = todayStartUtc + 3 * 86400; // Today + 2 days ahead (5 equal day slots)
+
+        // 1W: 4 days previous + Today + 1 day next (6 full days)
+        // 2W: 12 days previous + Today + 2 days next (15 full days)
+        // 1M: 27 days previous + Today + 3 days next (31 full days)
+        const cfg = eqScale === '1w'
+          ? { prev: 4, next: 1, ticks: [-4, -3, -2, -1, 0, 1] }
+          : (eqScale === '2w'
+            ? { prev: 12, next: 2, ticks: [-12, -9, -6, -3, 0, 2] }
+            : { prev: 27, next: 3, ticks: [-27, -21, -15, -9, 0, 3] });
+
+        const totalDays = cfg.prev + 1 + cfg.next;
+        const winStart = todayStartUtc - cfg.prev * 86400;
+        const winEnd   = todayStartUtc + (cfg.next + 1) * 86400;
         const spanSec  = winEnd - winStart;
 
-        xLabels = [-2, -1, 0, 1, 2].map(off => ({
+        todayBandX = ((todayStartUtc - winStart) / spanSec) * W;
+        todayBandW = (86400 / spanSec) * W;
+        todayCenterX = todayBandX + todayBandW / 2;
+
+        xLabels = cfg.ticks.map(off => ({
           lbl: fmtBkkMD(todayStartUtc + off * 86400),
           isToday: off === 0,
         }));
 
-        // Gather points inside [winStart, nowSec], carrying forward latest prior point if needed
+        // Gather points inside [winStart, winEnd], carrying forward latest prior point if needed
         let series = [];
         if (pts && pts.length > 0) {
           const sorted = pts.slice().sort((a, b) => Number(a.ts || 0) - Number(b.ts || 0));
@@ -2895,7 +2913,6 @@
           }
           inside.forEach(p => series.push({ ts: Number(p.ts), equity: Number(p.equity || 0), balance: Number(p.balance != null ? p.balance : liveBal) }));
         }
-        // Always extend cleanly to current time (or latest point) with live equity/balance
         const curTs = Math.min(winEnd, Math.max(winStart + 60, nowSec));
         if (series.length === 0) {
           series.push({ ts: todayStartUtc, equity: Number(liveEq || 0), balance: Number(liveBal || 0) });
@@ -2995,9 +3012,9 @@
                     <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.0"/>
                   </linearGradient>
                 </defs>
-                ${isCentered5Day ? `
-                  <rect x="160" y="${padT}" width="80" height="${plotH}" fill="rgba(251, 191, 36, 0.06)"/>
-                  <line x1="${todayCenterX}" y1="${padT}" x2="${todayCenterX}" y2="${padT + plotH}" stroke="rgba(251, 191, 36, 0.45)" stroke-dasharray="3 3" stroke-width="1"/>
+                ${isWindowScale ? `
+                  <rect x="${todayBandX.toFixed(1)}" y="${padT}" width="${Math.max(8, todayBandW).toFixed(1)}" height="${plotH}" fill="rgba(251, 191, 36, 0.07)"/>
+                  <line x1="${todayCenterX.toFixed(1)}" y1="${padT}" x2="${todayCenterX.toFixed(1)}" y2="${padT + plotH}" stroke="rgba(251, 191, 36, 0.45)" stroke-dasharray="3 3" stroke-width="1"/>
                 ` : ''}
                 <line x1="0" y1="${padT}" x2="${W}" y2="${padT}" stroke="${axisStroke}" stroke-dasharray="3 4"/>
                 <line x1="0" y1="${padT + plotH / 2}" x2="${W}" y2="${padT + plotH / 2}" stroke="${axisStroke}" stroke-dasharray="3 4"/>
@@ -3010,8 +3027,8 @@
               </svg>
             </div>
           </div>
-          <!-- Crisp X-Axis Date Labels (5-day centered: 2 prev | TODAY | 2 ahead) -->
-          <div class="grid grid-cols-5 pl-10 pt-1.5 font-mono text-[10px] tabular ${lblCls}">
+          <!-- Crisp X-Axis Date Labels (1W: 4 prev | TODAY | 1 next, 2W, 1M, ALL) -->
+          <div class="grid ${xLabels.length === 6 ? 'grid-cols-6' : 'grid-cols-5'} pl-10 pt-1.5 font-mono text-[9.5px] tabular ${lblCls}">
             ${xLabels.map(x => `<span class="text-center ${x.isToday ? 'text-amber-300 font-bold' : ''}">${x.lbl}${x.isToday ? ' •' : ''}</span>`).join('')}
           </div>
         </div>`;
@@ -3279,7 +3296,8 @@
 
     async function fetchEquity() {
       try {
-        const res = await fetch(`${API_BASE}/api/equity?account=${currentAccount}&range=${eqRange}`);
+        // Fetch 'all' points so 1W/2W/1M windows always have full prior-day history across year boundaries
+        const res = await fetch(`${API_BASE}/api/equity?account=${currentAccount}&range=all`);
         if (res.ok) liveEquity = await res.json();
       } catch {
         liveEquity = null;
