@@ -2184,11 +2184,9 @@
                   <span class="inline-flex items-center gap-1 text-sky-300 font-bold"><span class="inline-block w-2 h-0.5 border-t border-dashed border-sky-400"></span>Bal ${fmtUSD(acc.balance)}</span>
                 </div>
               </div>
-              <div class="inline-flex items-center rounded-md bg-white/10 p-0.5 text-[9.5px] font-mono font-bold shrink-0 gap-0.5">
-                <button onclick="eqScale='1w';eqRange='2027';fetchEquity()" class="px-1.5 py-0.5 rounded transition ${eqScale==='1w' ? 'bg-sky-500 text-white' : 'text-slate-300 hover:text-white'}">1W</button>
-                <button onclick="eqScale='2w';eqRange='2027';fetchEquity()" class="px-1.5 py-0.5 rounded transition ${eqScale==='2w' ? 'bg-sky-500 text-white' : 'text-slate-300 hover:text-white'}">2W</button>
-                <button onclick="eqScale='1m';eqRange='2027';fetchEquity()" class="px-1.5 py-0.5 rounded transition ${eqScale==='1m' ? 'bg-sky-500 text-white' : 'text-slate-300 hover:text-white'}">1M</button>
-                <button onclick="eqScale='all';eqRange='all';fetchEquity()" class="px-1.5 py-0.5 rounded transition ${eqScale==='all' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'}">ALL</button>
+              <div class="inline-flex rounded-md bg-white/10 p-0.5 text-[10px] font-bold shrink-0">
+                <button onclick="eqRange='2027';fetchEquity()" class="px-2 py-0.5 rounded ${eqRange==='2027' ? 'bg-sky-500 text-white' : 'text-slate-300'}">2027+</button>
+                <button onclick="eqRange='all';fetchEquity()" class="px-2 py-0.5 rounded ${eqRange==='all' ? 'bg-sky-500 text-white' : 'text-slate-300'}">ALL</button>
               </div>
             </div>
             ${renderEquityChartSvg(acc.equity, acc.balance, isDark)}
@@ -2862,7 +2860,7 @@
       let balEndX = W * 0.75, balEndY = padT + 30;
       let yMaxLbl = fmtUSD(liveEq), yMidLbl = fmtUSD(liveEq / 2), yMinLbl = '$0';
       let xLabels = [];
-      let isWindowScale = (eqScale === '1w' || eqScale === '2w' || eqScale === '1m');
+      let isWindowScale = (eqRange === '2027' && (eqScale === '1w' || eqScale === '2w' || eqScale === '1m'));
       let todayBandX = 0, todayBandW = 0, todayCenterX = 0;
 
       // Helper to format MM/DD in BKK (UTC+7)
@@ -3027,9 +3025,17 @@
               </svg>
             </div>
           </div>
-          <!-- Crisp X-Axis Date Labels (1W: 4 prev | TODAY | 1 next, 2W, 1M, ALL) -->
-          <div class="grid ${xLabels.length === 6 ? 'grid-cols-6' : 'grid-cols-5'} pl-10 pt-1.5 font-mono text-[9.5px] tabular ${lblCls}">
+          <!-- Crisp X-Axis Date Labels (1W: 4 prev | TODAY | 1 next, 2W, 1M) -->
+          <div class="grid ${xLabels.length === 6 ? 'grid-cols-6' : 'grid-cols-5'} pl-10 pt-1 font-mono text-[9.5px] tabular ${lblCls}">
             ${xLabels.map(x => `<span class="text-center ${x.isToday ? 'text-amber-300 font-bold' : ''}">${x.lbl}${x.isToday ? ' •' : ''}</span>`).join('')}
+          </div>
+          <!-- Bottom X-Axis Scale Selector (1M | 2W | 1W) -->
+          <div class="flex items-center justify-center gap-1.5 pl-10 pt-1">
+            <div class="inline-flex items-center rounded-md bg-white/5 border border-white/10 p-0.5 text-[9px] font-mono font-bold gap-0.5">
+              <button onclick="eqScale='1m';eqRange='2027';render(true)" class="px-2 py-0.5 rounded transition ${eqRange==='2027' && eqScale==='1m' ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-white'}">1M</button>
+              <button onclick="eqScale='2w';eqRange='2027';render(true)" class="px-2 py-0.5 rounded transition ${eqRange==='2027' && eqScale==='2w' ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-white'}">2W</button>
+              <button onclick="eqScale='1w';eqRange='2027';render(true)" class="px-2 py-0.5 rounded transition ${eqRange==='2027' && eqScale==='1w' ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-white'}">1W</button>
+            </div>
           </div>
         </div>`;
     }
