@@ -945,12 +945,31 @@ class TelemetryTracker:
         # Fetch recent events from SQLite
         recent_events = self.get_events(account, limit=60)
 
+        # Compute live MT4 ON / OFF status for BOTH Real (2631655) and Demo (79275442)
+        mt4_status: Dict[str, Dict[str, Any]] = {}
+        for acct_id, acct_label in ((2631655, "Real"), (79275442, "Demo")):
+            pf = TELEMETRY_DIR / f"portfolio_{acct_id}.json"
+            pd = read_json_safe(pf)
+            p_upd = 0
+            if pd:
+                p_upd = int(pd.get("updated_at", 0) or 0)
+            if p_upd == 0 and pf.exists():
+                p_upd = int(pf.stat().st_mtime)
+            age_s = max(0, now - p_upd) if p_upd > 0 else -1
+            mt4_status[str(acct_id)] = {
+                "label": acct_label,
+                "online": bool(p_upd > 0 and age_s <= 90),
+                "age_sec": age_s,
+                "updated_bkk": ts_to_bkk(p_upd) if p_upd > 0 else "",
+            }
+
         return {
             "server_time_utc": now,
             "server_time_bkk": now_bkk,
             "account_id": account,
             "portfolio_online": port_online,
             "portfolio_updated_at": port_updated,
+            "mt4_status": mt4_status,
             "account": acc_info,
             "summary": {
                 "today_realized_pl": round(today_realized_pl, 2),

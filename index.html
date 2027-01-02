@@ -127,7 +127,15 @@
         <span id="live-source-pill" class="hidden xl:inline text-[11px] text-sky-300 font-mono truncate">Connecting...</span>
       </div>
 
-      <div class="flex items-center gap-2 shrink-0">
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div id="hdr-mt4-status" class="inline-flex items-center gap-1 font-mono text-[9.5px] sm:text-[10px] font-bold">
+          <span class="inline-flex items-center gap-1 rounded-md bg-white/5 border border-white/15 px-1.5 py-0.5 text-slate-400">
+            <span class="h-1.5 w-1.5 rounded-full bg-slate-500"></span>Real: --
+          </span>
+          <span class="inline-flex items-center gap-1 rounded-md bg-white/5 border border-white/15 px-1.5 py-0.5 text-slate-400">
+            <span class="h-1.5 w-1.5 rounded-full bg-slate-500"></span>Demo: --
+          </span>
+        </div>
         <select id="acct-select" onchange="switchAccount(this.value)" aria-label="Select Account" class="rounded-md bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 text-[10.5px] sm:text-[11px] font-mono font-bold px-2 py-0.5 focus:outline-none focus:border-amber-400 cursor-pointer">
           <option value="2631655" class="text-slate-900 bg-white">● XM Real · Live</option>
           <option value="79275442" class="text-slate-900 bg-white">◎ XM Demo · Lab</option>
@@ -1931,7 +1939,7 @@
       });
       const totalFloat = eaPerf.reduce((s, x) => s + x.floating, 0);
       const totalReal  = eaPerf.reduce((s, x) => s + x.realized, 0);
-      const maxAbs = Math.max(1, ...eaPerf.map(x => Math.max(Math.abs(x.floating), Math.abs(x.realized))));
+      const maxRealAbs = Math.max(1, ...eaPerf.map(x => Math.abs(x.realized)));
 
       return `
       <div class="${isDark ? 'mode-midnight' : 'mode-sky'} w-full lg:h-[calc(100vh-44px)] lg:overflow-hidden flex flex-col px-3 sm:px-5 py-3 sm:py-3.5 gap-3 sm:gap-3.5">
@@ -2206,15 +2214,15 @@
             ${centerTab === 'eas' ? `
               <div class="grid grid-cols-12 items-center gap-1 px-1.5 pb-0.5 text-[9px] font-mono uppercase tracking-wider text-slate-400 border-b border-white/10 shrink-0">
                 <div class="col-span-6">EA Agent</div>
-                <div class="col-span-2 text-center">P/L Bar</div>
+                <div class="col-span-2 text-center">Realized Bar</div>
                 <div class="col-span-2 text-right">Float</div>
                 <div class="col-span-2 text-right">Realized</div>
               </div>
               <div class="space-y-0.5 overflow-y-auto pr-1 flex-1 min-h-0">
                 ${eaPerf.map(it => {
-                  const barVal = it.floating !== 0 ? it.floating : it.realized;
-                  const pct = Math.min(100, (Math.abs(barVal) / maxAbs) * 100);
-                  const pos = barVal > 0, neg = barVal < 0;
+                  const barVal = it.realized;
+                  const pct = Math.abs(barVal) < 0.005 ? 0 : Math.min(100, (Math.abs(barVal) / maxRealAbs) * 100);
+                  const pos = barVal > 0.004, neg = barVal < -0.004;
                   const rt = getEARating(it.id);
                   const mkt = getMarketName(it.id);
                   const dotCls = !it.live ? 'bg-slate-500' : (it.paused ? 'bg-amber-400' : 'bg-emerald-400');
@@ -2336,27 +2344,109 @@
               </div>
             </div>
 
-            <!-- Compact Tier-1 News Event Strip -->
-            <div class="pt-1.5 border-t ${isDark ? 'border-white/10' : 'border-sky-100'}">
-              <div class="flex items-center justify-between mb-1">
-                <span class="text-[9.5px] font-mono uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}">Tier-1 News (BKK)</span>
-                <span class="text-[9.5px] font-mono font-bold text-rose-400">${countdownStr(NEWS_EVENTS[0].tsBkk)}</span>
-              </div>
-              <div class="rounded-lg px-2 py-1 border flex items-center justify-between gap-2 ${isDark ? 'bg-rose-500/10 border-rose-400/25' : 'bg-rose-50 border-rose-200'}">
-                <span class="text-[10.5px] font-semibold truncate ${isDark ? 'text-rose-100' : 'text-rose-900'}">● USD ${NEWS_EVENTS[0].title}</span>
-                <span class="text-[9.5px] font-mono shrink-0 ${isDark ? 'text-rose-300' : 'text-rose-700'}">${NEWS_EVENTS[0].timeBkk.slice(5)}</span>
-              </div>
-            </div>
+            <!-- Open Orders Z-Score Monitor (replaces Tier-1 News + EA quick pills) -->
+            <div class="pt-1.5 border-t ${isDark ? 'border-white/10' : 'border-sky-100'} flex-1 flex flex-col min-h-0">
+              ${(() => {
+                // Build live Z-score lookup per EA from trend_text & g8_extra
+                const eaMap = {};
+                const zMaps = {};
+                (d.eas || []).forEach(ea => {
+                  eaMap[ea.id] = ea;
+                  const zm = {};
+                  const txt = String(ea.trend_text || '');
+                  // Match tokens like V1:+1.5, K8:0.5, BF:-0.5
+                  const rx = /\b(V\d+|K\d+|BF)\s*:\s*([+-]?\d+(?:\.\d+)?)/gi;
+                  let m;
+                  while ((m = rx.exec(txt)) !== null) {
+                    zm[m[1].toUpperCase()] = parseFloat(m[2]);
+                  }
+                  if (ea.g8_extra) {
+                    if (ea.g8_extra.stat_b1 && ea.g8_extra.stat_b1.z != null) zm['B1'] = Number(ea.g8_extra.stat_b1.z);
+                    if (ea.g8_extra.stat_b2 && ea.g8_extra.stat_b2.z != null) zm['B2'] = Number(ea.g8_extra.stat_b2.z);
+                  }
+                  zMaps[ea.id] = zm;
+                });
 
-            <!-- EA Quick Detail Links -->
-            <div class="pt-1.5 border-t ${isDark ? 'border-white/10' : 'border-sky-100'}">
-              <div class="flex flex-wrap gap-1">
-                ${d.eas.map(ea => `
-                  <button onclick="openEA('${ea.id}')" class="rounded px-1.5 py-0.5 text-[9.5px] font-mono font-semibold border transition ${isDark ? 'bg-white/5 border-sky-400/25 text-sky-200 hover:bg-amber-400 hover:text-slate-950' : 'bg-sky-50 border-sky-200 text-sky-800 hover:bg-sky-600 hover:text-white'}">
-                    #${ea.slot} ${ea.short_name.split(' ')[0]}
-                  </button>
-                `).join('')}
-              </div>
+                // Group open orders by (ea_id + slot/comment base) so 2-leg Stat-Arb baskets appear cleanly together
+                const groups = [];
+                const gIdx = {};
+                (d.open_orders || []).forEach(o => {
+                  const eid = o.ea_id || 'other';
+                  const cmt = String(o.comment || '');
+                  let slotKey = '';
+                  const mSlot = cmt.match(/(?:^|_)(V\d+|K\d+|S\d+|BF|B[12]|CARRY|CRISIS|G8)(?:_|$)/i);
+                  if (mSlot) slotKey = mSlot[1].toUpperCase();
+                  const gKey = slotKey ? `${eid}:${slotKey}:${o.magic}` : `${eid}:${o.symbol}:${o.direction}:${o.magic}`;
+                  if (gIdx[gKey] == null) {
+                    gIdx[gKey] = groups.length;
+                    const eaObj = eaMap[eid];
+                    const zVal = (slotKey && zMaps[eid] && zMaps[eid][slotKey] != null) ? zMaps[eid][slotKey] : null;
+                    let sigTag = '';
+                    if (zVal === null) {
+                      if (slotKey) sigTag = slotKey;
+                      else {
+                        const mAdx = String(eaObj?.trend_text || '').match(/ADX\s*([\d.]+)/i);
+                        const mVix = String(eaObj?.trend_text || '').match(/VIX\s*([\d.]+)/i);
+                        sigTag = mAdx ? `ADX ${mAdx[1]}` : (mVix ? `VIX ${mVix[1]}` : o.direction);
+                      }
+                    }
+                    groups.push({
+                      ea_id: eid,
+                      slot: eaObj ? eaObj.slot : '',
+                      ea_name: eaObj ? eaObj.short_name.split(' ')[0] : (o.ea_name || 'EA'),
+                      slotKey,
+                      syms: [String(o.symbol || '').replace(/[.#]$/, '')],
+                      legs: 1,
+                      net: Number(o.net_profit || 0),
+                      zVal,
+                      sigTag,
+                    });
+                  } else {
+                    const g = groups[gIdx[gKey]];
+                    const cleanSym = String(o.symbol || '').replace(/[.#]$/, '');
+                    if (!g.syms.includes(cleanSym)) g.syms.push(cleanSym);
+                    g.legs += 1;
+                    g.net += Number(o.net_profit || 0);
+                  }
+                });
+
+                return `
+                  <div class="flex items-center justify-between mb-1 shrink-0">
+                    <span class="text-[9.5px] font-mono uppercase tracking-wider text-sky-300 font-bold">Open Orders · Z-Score</span>
+                    <span class="text-[9.5px] font-mono text-slate-400">${groups.length} active</span>
+                  </div>
+                  ${groups.length === 0 ? `
+                    <div class="flex-1 flex items-center justify-center rounded-lg border border-white/10 bg-white/5 px-2 py-2 text-[10px] font-mono text-slate-400">
+                      No open EA orders right now
+                    </div>
+                  ` : `
+                    <div class="space-y-1 overflow-y-auto pr-0.5 flex-1 min-h-0 max-h-[96px]">
+                      ${groups.map(g => {
+                        const hasZ = g.zVal !== null && !Number.isNaN(g.zVal);
+                        const absZ = hasZ ? Math.abs(g.zVal) : 0;
+                        const zCls = hasZ
+                          ? (absZ <= 0.5 ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
+                            : (absZ >= 2.0 ? 'bg-amber-400/20 border-amber-300/45 text-amber-300'
+                              : 'bg-sky-500/20 border-sky-400/35 text-sky-200'))
+                          : 'bg-white/10 border-white/15 text-slate-300';
+                        const zLbl = hasZ ? `Z ${g.zVal >= 0 ? '+' : ''}${g.zVal.toFixed(2)}` : g.sigTag;
+                        const pairLbl = g.syms.length > 1 ? g.syms.map(s => s.slice(0,3)).join('/') : g.syms[0];
+                        return `
+                          <button onclick="openEA('${g.ea_id}')" class="w-full rounded-lg px-2 py-1 border border-white/10 bg-white/5 hover:bg-sky-400/15 flex items-center justify-between gap-1.5 text-left transition">
+                            <div class="min-w-0 flex items-center gap-1">
+                              <span class="text-[9.5px] font-mono font-bold text-amber-300 shrink-0">#${g.slot || '?'}</span>
+                              <span class="text-[10px] font-semibold text-slate-100 truncate">${g.ea_name}</span>
+                              <span class="text-[9px] font-mono text-slate-400 shrink-0">${g.slotKey ? g.slotKey + '·' : ''}${pairLbl}</span>
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0 font-mono">
+                              <span class="rounded px-1.5 py-0.5 text-[9px] font-bold border ${zCls}">${zLbl}</span>
+                              <span class="text-[9.5px] font-bold tabular ${g.net >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${fmtMoney(g.net)}</span>
+                            </div>
+                          </button>`;
+                      }).join('')}
+                    </div>
+                  `}`;
+              })()}
             </div>
           </div>
 
@@ -2754,9 +2844,9 @@
       </div>`;
     }
 
-    // ==================== EQUITY & BALANCE CURVE WITH CRISP UNSTRETCHED HTML AXIS NUMBERS ====================
+    // ==================== EQUITY & BALANCE CURVE WITH 5-DAY CENTERED WINDOW (2 PREV | TODAY | 2 AHEAD) ====================
     function renderEquityChartSvg(liveEq, liveBal, isDark) {
-      const pts = (liveEquity && liveEquity.points && liveEquity.points.length >= 2) ? liveEquity.points : null;
+      const pts = (liveEquity && liveEquity.points && liveEquity.points.length >= 1) ? liveEquity.points : null;
       const axisStroke = 'rgba(148, 163, 184, 0.22)';
       const lblCls = 'text-slate-400';
       const W = 400, H = 100, padT = 8, padB = 6;
@@ -2765,12 +2855,80 @@
       let linePath = '';
       let balPath = '';
       let areaPath = '';
-      let endX = W, endY = padT + 10;
-      let balEndX = W, balEndY = padT + 30;
+      let endX = W / 2, endY = padT + 10;
+      let balEndX = W / 2, balEndY = padT + 30;
       let yMaxLbl = fmtUSD(liveEq), yMidLbl = fmtUSD(liveEq / 2), yMinLbl = '$0';
       let xLabels = [];
+      let isCentered5Day = (eqRange === '2027');
+      let todayCenterX = W * 0.5;
 
-      if (pts) {
+      // Helper to format MM/DD in BKK (UTC+7)
+      const fmtBkkMD = (utcSec) => {
+        const dt = new Date((utcSec + 7 * 3600) * 1000);
+        const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+        const dd = String(dt.getUTCDate()).padStart(2, '0');
+        return `${mm}/${dd}`;
+      };
+
+      if (isCentered5Day) {
+        const nowSec = Math.floor(Date.now() / 1000);
+        const bkkDayIdx = Math.floor((nowSec + 7 * 3600) / 86400);
+        const todayStartUtc = bkkDayIdx * 86400 - 7 * 3600;
+        const winStart = todayStartUtc - 2 * 86400; // 2 previous days
+        const winEnd   = todayStartUtc + 3 * 86400; // Today + 2 days ahead (5 equal day slots)
+        const spanSec  = winEnd - winStart;
+
+        xLabels = [-2, -1, 0, 1, 2].map(off => ({
+          lbl: fmtBkkMD(todayStartUtc + off * 86400),
+          isToday: off === 0,
+        }));
+
+        // Gather points inside [winStart, nowSec], carrying forward latest prior point if needed
+        let series = [];
+        if (pts && pts.length > 0) {
+          const sorted = pts.slice().sort((a, b) => Number(a.ts || 0) - Number(b.ts || 0));
+          const before = sorted.filter(p => Number(p.ts || 0) < winStart);
+          const inside = sorted.filter(p => Number(p.ts || 0) >= winStart && Number(p.ts || 0) <= winEnd);
+          if (before.length > 0) {
+            const lastB = before[before.length - 1];
+            series.push({ ts: winStart, equity: Number(lastB.equity || liveEq), balance: Number(lastB.balance != null ? lastB.balance : liveBal) });
+          }
+          inside.forEach(p => series.push({ ts: Number(p.ts), equity: Number(p.equity || 0), balance: Number(p.balance != null ? p.balance : liveBal) }));
+        }
+        // Always extend cleanly to current time (or latest point) with live equity/balance
+        const curTs = Math.min(winEnd, Math.max(winStart + 60, nowSec));
+        if (series.length === 0) {
+          series.push({ ts: todayStartUtc, equity: Number(liveEq || 0), balance: Number(liveBal || 0) });
+        }
+        if (series[series.length - 1].ts < curTs - 30) {
+          series.push({ ts: curTs, equity: Number(liveEq || 0), balance: Number(liveBal || 0) });
+        }
+
+        const eqVals = series.map(p => p.equity);
+        const balVals = series.map(p => p.balance);
+        const allVals = eqVals.concat(balVals);
+        let minV = Math.min(...allVals), maxV = Math.max(...allVals);
+        if (Math.abs(maxV - minV) < 0.5) { minV -= 5; maxV += 5; }
+        const midV = (minV + maxV) / 2;
+        const fmtY = (v) => '$' + v.toFixed(v >= 100 ? 0 : 1);
+        yMaxLbl = fmtY(maxV);
+        yMidLbl = fmtY(midV);
+        yMinLbl = fmtY(minV);
+
+        const toX = (ts) => Math.max(0, Math.min(W, ((ts - winStart) / spanSec) * W));
+        const toY = (v) => padT + plotH - ((v - minV) / (maxV - minV)) * plotH;
+        const eqCoords = series.map(p => ({ x: toX(p.ts), y: toY(p.equity) }));
+        const balCoords = series.map(p => ({ x: toX(p.ts), y: toY(p.balance) }));
+
+        linePath = eqCoords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+        balPath  = balCoords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+        const firstX = eqCoords[0].x;
+        endX = eqCoords[eqCoords.length - 1].x;
+        endY = eqCoords[eqCoords.length - 1].y;
+        balEndX = balCoords[balCoords.length - 1].x;
+        balEndY = balCoords[balCoords.length - 1].y;
+        areaPath = `${linePath} L${endX.toFixed(1)},${padT + plotH} L${firstX.toFixed(1)},${padT + plotH} Z`;
+      } else if (pts && pts.length >= 2) {
         const eqVals = pts.map(p => Number(p.equity || 0));
         const balVals = pts.map(p => Number(p.balance != null ? p.balance : liveBal));
         const allVals = eqVals.concat(balVals);
@@ -2798,12 +2956,10 @@
         for (let t = 0; t < tickCount; t++) {
           const idx = Math.round((t / (tickCount - 1)) * (pts.length - 1));
           const raw = pts[idx].bkk_time || '';
-          xLabels.push(raw.length >= 10 ? raw.slice(5, 10).replace('-', '/') : raw);
+          xLabels.push({ lbl: raw.length >= 10 ? raw.slice(5, 10).replace('-', '/') : raw, isToday: false });
         }
       } else {
-        xLabels = eqRange === '2027'
-          ? ['01/01', '01/08', '01/15', '01/22', '01/31']
-          : ['12/25', '12/26', '12/27', '12/28', '12/29'];
+        xLabels = ['12/29', '12/30', '12/31', '01/01', '01/02'].map(lbl => ({ lbl, isToday: false }));
         const maxV = Math.max(liveEq, liveBal, 10);
         yMaxLbl = '$' + maxV.toFixed(1);
         yMidLbl = '$' + (maxV / 2).toFixed(1);
@@ -2839,6 +2995,10 @@
                     <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.0"/>
                   </linearGradient>
                 </defs>
+                ${isCentered5Day ? `
+                  <rect x="160" y="${padT}" width="80" height="${plotH}" fill="rgba(251, 191, 36, 0.06)"/>
+                  <line x1="${todayCenterX}" y1="${padT}" x2="${todayCenterX}" y2="${padT + plotH}" stroke="rgba(251, 191, 36, 0.45)" stroke-dasharray="3 3" stroke-width="1"/>
+                ` : ''}
                 <line x1="0" y1="${padT}" x2="${W}" y2="${padT}" stroke="${axisStroke}" stroke-dasharray="3 4"/>
                 <line x1="0" y1="${padT + plotH / 2}" x2="${W}" y2="${padT + plotH / 2}" stroke="${axisStroke}" stroke-dasharray="3 4"/>
                 <line x1="0" y1="${padT + plotH}" x2="${W}" y2="${padT + plotH}" stroke="${axisStroke}"/>
@@ -2850,9 +3010,9 @@
               </svg>
             </div>
           </div>
-          <!-- Crisp X-Axis Date Labels (un-stretched HTML!) -->
-          <div class="flex items-center justify-between pl-10 pt-1.5 font-mono text-[10.5px] tabular ${lblCls}">
-            ${xLabels.map(lbl => `<span>${lbl}</span>`).join('')}
+          <!-- Crisp X-Axis Date Labels (5-day centered: 2 prev | TODAY | 2 ahead) -->
+          <div class="grid grid-cols-5 pl-10 pt-1.5 font-mono text-[10px] tabular ${lblCls}">
+            ${xLabels.map(x => `<span class="text-center ${x.isToday ? 'text-amber-300 font-bold' : ''}">${x.lbl}${x.isToday ? ' •' : ''}</span>`).join('')}
           </div>
         </div>`;
     }
@@ -3137,32 +3297,42 @@
       catch {}
     }
 
+    function updateMt4HeaderStatus(mt4) {
+      if (!mt4) return;
+      const r = mt4['2631655'] || { online: false };
+      const d = mt4['79275442'] || { online: false };
+      const box = document.getElementById('hdr-mt4-status');
+      if (box) {
+        const pill = (lbl, on) => on
+          ? `<span class="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 border border-emerald-400/40 px-1.5 py-0.5 text-emerald-300" title="${lbl} MT4 Terminal Connected"><span class="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>${lbl} ON</span>`
+          : `<span class="inline-flex items-center gap-1 rounded-md bg-rose-500/10 border border-rose-400/35 px-1.5 py-0.5 text-rose-300" title="${lbl} MT4 Terminal Offline"><span class="h-1.5 w-1.5 rounded-full bg-rose-500"></span>${lbl} OFF</span>`;
+        box.innerHTML = pill('Real', Boolean(r.online)) + pill('Demo', Boolean(d.online));
+      }
+      const sel = document.getElementById('acct-select');
+      if (sel && sel.options && sel.options.length >= 2) {
+        sel.options[0].text = `${r.online ? '●' : '○'} XM Real · ${r.online ? 'MT4 ON' : 'MT4 OFF'}`;
+        sel.options[1].text = `${d.online ? '●' : '○'} XM Demo · ${d.online ? 'MT4 ON' : 'MT4 OFF'}`;
+      }
+    }
+
     async function fetchLive() {
       const pill = document.getElementById('live-source-pill');
       const sess = getMarketSessionBkk();
       const acctLabel = currentAccount === 2631655 ? 'XM Real' : 'XM Demo';
       const frozen = loadFrozenState(currentAccount);
 
-      // When Forex market is CLOSED: freeze the last live snapshot on screen
-      if (!sess.isOpen && frozen) {
-        liveState = { ...frozen, _frozen: true };
-        pill.textContent = `Market Closed · ${acctLabel} Frozen`;
-        pill.className = 'hidden xl:inline text-[11px] text-rose-300 font-mono truncate';
-        render();
-        return;
-      }
-
       try {
         const res = await fetch(`${API_BASE}/api/state?account=${currentAccount}`);
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const incoming = await res.json();
+        if (incoming && incoming.mt4_status) updateMt4HeaderStatus(incoming.mt4_status);
         const hasValidData = incoming && incoming.account && Number(incoming.account.equity || 0) > 0;
 
         if (!sess.isOpen) {
-          // First load while market is closed: save & freeze the last server snapshot
-          const snap = hasValidData ? incoming : (frozen || FALLBACK);
-          if (hasValidData) saveFrozenState(currentAccount, incoming);
-          liveState = { ...snap, _frozen: true };
+          // Market closed: freeze the last live snapshot while keeping MT4 ON/OFF status live!
+          const snap = frozen || (hasValidData ? incoming : FALLBACK);
+          if (!frozen && hasValidData) saveFrozenState(currentAccount, incoming);
+          liveState = { ...snap, mt4_status: incoming.mt4_status || snap.mt4_status, _frozen: true };
           pill.textContent = `Market Closed · ${acctLabel} Frozen`;
           pill.className = 'hidden xl:inline text-[11px] text-rose-300 font-mono truncate';
         } else if (hasValidData) {
@@ -3171,7 +3341,7 @@
           pill.textContent = `Live ${acctLabel} Feed`;
           pill.className = 'hidden xl:inline text-[11px] text-emerald-300 font-mono truncate';
         } else if (frozen) {
-          liveState = { ...frozen, _frozen: true };
+          liveState = { ...frozen, mt4_status: incoming.mt4_status || frozen.mt4_status, _frozen: true };
           pill.textContent = `${acctLabel} · Last Snapshot`;
           pill.className = 'hidden xl:inline text-[11px] text-amber-300 font-mono truncate';
         } else {
